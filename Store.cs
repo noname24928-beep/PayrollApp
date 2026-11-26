@@ -36,7 +36,7 @@ public class Store
             if (File.Exists(seed)) { Import(File.ReadAllText(seed), "استيراد أولي"); }
             else Save();
         }
-        if (Data.Holidays.Count == 0) { /* العطلات تُدار من الإعدادات */ }
+        if (Data.Settings.CompanyName == "اسم الشركة" || string.IsNullOrWhiteSpace(Data.Settings.CompanyName)) { Data.Settings.CompanyName = "سابليكو"; Save(); }
     }
 
     public void Save()

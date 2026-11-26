@@ -386,14 +386,9 @@ const Off = (() => {
       catch (e) { setOnline(false); return { setupNeeded: false, company: (S.snap && S.snap.settings.companyName) || 'برنامج الحضور والمرتبات', offline: true }; }
     }
     if (path === '/api/setup' || path === '/api/login') {
-      try {
-        const r = await net('POST', url, body);
-        setOnline(true);
-        await saveVerifier(body.username, body.password);
-        S.offlineSession = true; S.auth.username = body.username;
-        await persist(); syncNow();
-        return r;
-      } catch (e) {
+      let r;
+      try { r = await net('POST', url, body); }
+      catch (e) {
         if (e.status) throw e;                    // خطأ حقيقي من السيرفر (كلمة سر غلط مثلاً)
         setOnline(false);
         if (path === '/api/login' && await checkVerifier(body.username, body.password)) {
@@ -401,6 +396,12 @@ const Off = (() => {
         }
         throw err('لا يوجد اتصال، والدخول بدون نت يحتاج تكون دخلت مرة وأنت متصل', 401);
       }
+      setOnline(true);
+      await saveVerifier(body.username, body.password);
+      S.offlineSession = true; S.auth.username = body.username;
+      await persist();
+      try { await syncNow(); } catch (e) { }
+      return r;
     }
     if (path === '/api/logout') {
       try { await net('POST', url); } catch (e) { }
@@ -413,7 +414,7 @@ const Off = (() => {
           const r = await net('GET', url);
           setOnline(true); needLogin = false;
           S.auth = Object.assign(S.auth || {}, { user: r.user, username: r.user.username });
-          await persist(); syncNow();
+          await persist(); await syncNow();
           return r;
         } catch (e) { if (e.status && e.status !== 401) throw e; setOnline(false); }
       }

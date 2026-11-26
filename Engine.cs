@@ -188,13 +188,14 @@ public static class Engine
             var row = new DayRow
             {
                 Date = a.Date, DayName = DayName(dd), In = a.In, Out = a.Out, Holiday = a.Holiday, LeaveType = a.LeaveType,
-                BaseMin = (int)Math.Round(a.BaseHours * 60), ActualMin = a.ActualMin, Notes = a.Notes,
+                BaseMin = 0, ActualMin = a.ActualMin, Notes = a.Notes,
                 PermAbs = k == Kind.PermAbs, UnpermAbs = k == Kind.UnpermAbs
             };
             switch (k)
             {
                 case Kind.Attended:
                     p.DaysAttended++;
+                    row.BaseMin = (int)Math.Round(a.BaseHours * 60);
                     row.Status = "حضور";
                     row.OtRaw = a.OtMin;
                     row.Ot = RoundMin(a.OtMin, s.OtRounding);

@@ -51,7 +51,7 @@ public class Holiday { public string Date { get; set; } = ""; public string Name
 
 public class Settings
 {
-    public string CompanyName { get; set; } = "اسم الشركة";
+    public string CompanyName { get; set; } = "سابليكو";
     public int PayrollStartDay { get; set; } = 21;       // بداية الشهر المالي
     public double BaseHours { get; set; } = 9;           // ساعات اليوم الأساسية
     public double PayHoursPerDay { get; set; } = 9;      // الأجر اليومي ÷ هذا الرقم = أجر الساعة
