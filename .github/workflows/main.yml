@@ -1,0 +1,20 @@
+name: Build Windows App
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish (self-contained, no .NET install needed)
+        run: dotnet publish Payroll.csproj -c Release -r win-x64 --self-contained true -o publish
+      - name: Zip
+        run: Compress-Archive -Path publish\* -DestinationPath PayrollApp-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PayrollApp-Windows
+          path: PayrollApp-Windows.zip
