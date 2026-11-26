@@ -212,10 +212,37 @@ const Off = (() => {
     }
   };
 
+  // جدول الشيفتات (نسخة مطابقة لـEngine.BuildSchedule على السيرفر)
+  function buildGrid(d, startStr) {
+    const st = d.settings;
+    const start = EN.D(startStr);
+    const days = [0,1,2,3,4,5,6].map(i => new Date(start.getTime() + i * 86400000));
+    const emps = (d.employees || []).filter(e => e.active !== false)
+      .sort((a, b) => (EN.jobRank(a.job) - EN.jobRank(b.job)) || EN.idCmp(a.id, b.id));
+    const shifts = d.shifts || [];
+    return emps.map(e => ({
+      id: e.id, name: e.name, job: e.job,
+      cells: days.map(dt => {
+        const date = EN.S(dt), name = EN.dayName(date);
+        const inT = e.shiftIn ? e.shiftIn : st.defaultShiftIn;
+        const outT = e.shiftOut ? e.shiftOut : (e.female ? st.womenShiftOut : st.defaultShiftOut);
+        let off = !!e.weeklyOff && EN.norm(name) === EN.norm(e.weeklyOff);
+        const c = { date, name, off, in: inT, out: outT, over: false };
+        const ov = shifts.find(x => x.empId === e.id && x.date === date);
+        if (ov) {
+          c.over = true; c.off = !!ov.off;
+          if (!ov.off) { c.in = ov.in ? ov.in : inT; c.out = ov.out ? ov.out : outT; }
+        }
+        return c;
+      })
+    }));
+  }
+
   // ---------------------------------------------------------------- القراءة المحلية
   function local(method, url, body) {
     const u = new URL(url, 'http://x'), path = u.pathname, p = Object.fromEntries(u.searchParams);
     const d = S.snap;
+    if (d && !d.shifts) d.shifts = [];
     if (!d) throw err('لا توجد بيانات محلية بعد. افتح البرنامج وأنت متصل بالكمبيوتر مرة واحدة على الأقل.', 503);
     const sortDesc = (a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (a.empId < b.empId ? -1 : 1);
     if (method === 'GET') {
@@ -277,15 +304,11 @@ const Off = (() => {
         queue('POST', '/api/schedule/defaults', body); return {};
       }
       if (path === '/api/schedule') {
-        const start = EN.D(body.weekStart); if (!start) throw err('حدد تاريخ بداية الأسبوع');
-        const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const dd = new Date(start.getTime() + i * 86400000); const s = EN.S(dd); return { date: s, name: EN.dayName(s) }; });
-        const ordered = (body.rows || []).map(r => ({ r, e: emp(d, r.empId) })).filter(x => x.e)
-          .sort((a, b) => (EN.jobRank(a.e.job) - EN.jobRank(b.e.job)) || EN.idCmp(a.e.id, b.e.id));
-        const rows = ordered.map(({ r, e }) => {
-          const inT = r.in || e.shiftIn || d.settings.defaultShiftIn;
-          const outT = r.out || e.shiftOut || (e.female ? d.settings.womenShiftOut : d.settings.defaultShiftOut);
-          return { id: e.id, name: e.name, job: e.job, cells: days.map(dy => ({ off: EN.norm(dy.name) === EN.norm(r.offDay || ''), in: inT, out: outT })) };
-        });
+        if (!EN.D(body.weekStart)) throw err('حدد تاريخ بداية الأسبوع');
+        const start = EN.D(body.weekStart);
+        const days = [0,1,2,3,4,5,6].map(i => { const dt = new Date(start.getTime() + i * 86400000); const sd = EN.S(dt); return { date: sd, name: EN.dayName(sd) }; });
+        const rows = buildGrid(d, body.weekStart).map(r => ({ id: r.id, name: r.name, job: r.job,
+          cells: r.cells.map(c => ({ date: c.date, off: c.off, in: c.in, out: c.out, over: c.over })) }));
         return { days, rows };
       }
       if (path === '/api/payroll/decision') return W.decision(d, body);
@@ -294,6 +317,19 @@ const Off = (() => {
       if (path.startsWith('/api/attendance/')) return W.attendance_update(d, decodeURIComponent(path.split('/').pop()), body);
       if (path.startsWith('/api/employees/')) return W.employee_update(d, decodeURIComponent(path.split('/').pop()), body);
       if (path === '/api/payroll/decision') return W.decision(d, body);
+      if (path === '/api/schedule/cell') {
+        if (!EN.D(body.date)) throw err('التاريخ غير صحيح');
+        if (!emp(d, body.empId)) throw err('الموظف غير موجود', 404);
+        d.shifts = (d.shifts || []).filter(x => !(x.empId === body.empId && x.date === body.date));
+        if (!body.reset) {
+          const inT = (body.in || '').trim(), outT = (body.out || '').trim();
+          if (!body.off && inT && EN.parseMin(inT) === null) throw err('وقت الحضور غير صحيح');
+          if (!body.off && outT && EN.parseMin(outT) === null) throw err('وقت الانصراف غير صحيح');
+          d.shifts.push({ date: body.date, empId: body.empId, off: !!body.off, in: EN.hm(EN.parseMin(inT)), out: EN.hm(EN.parseMin(outT)) });
+        }
+        queue('PUT', '/api/schedule/cell', body);
+        return {};
+      }
       if (path === '/api/settings') {
         d.settings = Object.assign({}, d.settings, body); queue('PUT', '/api/settings', body); return d.settings;
       }

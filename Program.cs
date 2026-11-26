@@ -400,18 +400,35 @@ app.MapPost("/api/schedule", (SchedIn s) => store.Read(d =>
     var start = Engine.D(s.WeekStart);
     if (start == null) return Results.BadRequest(new { error = "حدد تاريخ بداية الأسبوع" });
     var days = Enumerable.Range(0, 7).Select(i => start.Value.AddDays(i)).Select(x => new { date = Engine.S(x), name = Engine.DayName(x) }).ToList();
-    var rows = new List<object>();
-    var ordered = s.Rows.Select(r => new { r, e = d.Employees.FirstOrDefault(x => x.Id == r.EmpId) })
-        .Where(x => x.e != null).OrderBy(x => Engine.JobRank(x.e.Job)).ThenBy(x => int.TryParse(x.e.Id, out var n) ? n : 9999);
-    foreach (var x in ordered)
+    var grid = Engine.BuildSchedule(d, start.Value);
+    return Results.Ok(new
     {
-        string inT = !string.IsNullOrWhiteSpace(x.r.In) ? x.r.In : (x.e.ShiftIn != "" ? x.e.ShiftIn : d.Settings.DefaultShiftIn);
-        string outT = !string.IsNullOrWhiteSpace(x.r.Out) ? x.r.Out : (x.e.ShiftOut != "" ? x.e.ShiftOut : (x.e.Female ? d.Settings.WomenShiftOut : d.Settings.DefaultShiftOut));
-        var cells = days.Select(dy => new { off = Engine.Norm(dy.name) == Engine.Norm(x.r.OffDay ?? ""), @in = inT, @out = outT }).ToList();
-        rows.Add(new { x.e.Id, x.e.Name, x.e.Job, cells });
-    }
-    return Results.Ok(new { days, rows });
+        days,
+        rows = grid.Select(r => new
+        {
+            id = r.Id, name = r.Name, job = r.Job,
+            cells = r.Cells.Select(c => new { date = c.Date, off = c.Off, @in = c.In, @out = c.Out, over = c.Over }).ToList()
+        }).ToList()
+    });
 }));
+
+Req(app.MapPut("/api/schedule/cell", (ShiftCellIn b, HttpContext c) => store.Write(d =>
+{
+    if (Engine.D(b.Date) == null) return Err("التاريخ غير صحيح");
+    var e = d.Employees.FirstOrDefault(x => x.Id == b.EmpId);
+    if (e == null) return Err("الموظف غير موجود", 404);
+    var inT = (b.In ?? "").Trim(); var outT = (b.Out ?? "").Trim();
+    if (!b.Reset && !b.Off)
+    {
+        if (inT != "" && Engine.ParseMin(inT) == null) return Err("وقت الحضور غير صحيح");
+        if (outT != "" && Engine.ParseMin(outT) == null) return Err("وقت الانصراف غير صحيح");
+    }
+    d.Shifts.RemoveAll(x => x.EmpId == b.EmpId && x.Date == b.Date);
+    if (!b.Reset)
+        d.Shifts.Add(new ShiftCell { Date = b.Date, EmpId = b.EmpId, Off = b.Off, In = Engine.Hm(Engine.ParseMin(inT)), Out = Engine.Hm(Engine.ParseMin(outT)) });
+    store.Audit(Cur(c).Username, b.Reset ? "استعادة شيفت اليوم" : "تعديل شيفت يوم", $"{b.EmpId} - {e.Name} - {b.Date}");
+    return Results.Ok();
+})), "schedule.write");
 
 Req(app.MapPost("/api/schedule/defaults", (List<SchedRow> rows, HttpContext c) => store.Write(d =>
 {
@@ -519,6 +536,7 @@ app.MapGet("/api/sync/snapshot", (HttpContext c) =>
         holidays = d.Holidays,
         settings = d.Settings,
         decisions = canSal ? d.Decisions : new List<Decision>(),
+        shifts = d.Shifts,
         tips = d.Tips,
         evals = d.Evals,
         leaveTypes = LeaveTypes.All,
@@ -577,3 +595,4 @@ public class TipsRecIn { public List<TipRow> Rows { get; set; } = new(); public 
 public class PaidIn { public string EmpId { get; set; } public bool Paid { get; set; } }
 public class SchedRow { public string EmpId { get; set; } public string OffDay { get; set; } public string In { get; set; } public string Out { get; set; } }
 public class SchedIn { public string WeekStart { get; set; } public List<SchedRow> Rows { get; set; } = new(); }
+public class ShiftCellIn { public string Date { get; set; } = ""; public string EmpId { get; set; } = ""; public string In { get; set; } = ""; public string Out { get; set; } = ""; public bool Off { get; set; } public bool Reset { get; set; } }

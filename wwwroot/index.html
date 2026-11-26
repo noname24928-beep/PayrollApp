@@ -74,6 +74,11 @@ td:first-child,th:first-child{border-top-right-radius:0}
 dialog{border:0;border-radius:24px;padding:22px;max-width:620px;width:92%;box-shadow:0 30px 80px rgba(2,6,23,.35)}
 dialog::backdrop{background:rgba(2,6,23,.45);backdrop-filter:blur(3px)}
 #syncBadge{border:1px solid rgba(255,255,255,.2)}
+td.off{background:#FDE68A;color:#92400E;font-weight:800}
+td.ov{background:#CCFBF1;font-weight:800;color:#0B3B45}
+#sBody td{cursor:default}
+#sBody.edit td{cursor:pointer}
+#sBody.edit td:hover{outline:2px solid var(--teal2);outline-offset:-2px}
 @media (max-width:760px){
   header{padding:10px 12px}
   header h1{font-size:16px}
@@ -211,12 +216,206 @@ function go(t){
   ({attendance:viewAtt, employees:viewEmp, reports:viewReports, payroll:viewPayroll, tips:viewTips, schedule:viewSchedule, evals:viewEvals, settings:viewSettings, admin:viewAdmin})[t]();
 }
 
+
+function printSections(title, sub, sections){
+  const body = sections.map(sec => `${sec.title ? `<h3>${esc(sec.title)}</h3>` : ''}<table><thead><tr>${sec.headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${sec.rows.map(r => Array.isArray(r) ? `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>` : r.gh !== undefined ? `<tr class="gh"><td colspan="${sec.headers.length}">${esc(r.gh)}</td></tr>` : `<tr class="tt"><td colspan="${sec.headers.length}">${esc(r.tt)}</td></tr>`).join('') || `<tr><td colspan="${sec.headers.length}">لا توجد بيانات</td></tr>`}</tbody></table>`).join('<div class="pb"></div>');
+  const w = window.open('', '_blank');
+  if (!w) { alert('اسمح للنوافذ المنبثقة عشان الطباعة'); return; }
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+  @page{size:A4 landscape;margin:10mm}
+  body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#0f172a;margin:0}
+  .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0d9488;padding-bottom:8px;margin-bottom:12px}
+  .brand{font-size:22px;font-weight:800;color:#0b3b45}
+  .sl{font-size:11px;color:#64748b;margin-top:2px}
+  .t{font-size:17px;font-weight:700;text-align:left}
+  .s{font-size:12px;color:#475569;text-align:left;margin-top:3px}
+  h3{margin:12px 0 6px;color:#0b3b45;font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:11px}
+  thead{display:table-header-group}
+  th{background:#0b3b45;color:#fff;padding:6px 4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  td{border-bottom:1px solid #e2e8f0;padding:5px 4px;text-align:center}
+  tr:nth-child(even) td{background:#f8fafc;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tr{page-break-inside:avoid}
+  tr.gh td{background:#E6FFFA;color:#0B3B45;font-weight:800;text-align:right;font-size:12px;border-top:2px solid #0D9488;padding:7px 8px}
+  tr.gh{page-break-after:avoid}
+  tr.tt td{background:#F1F5F9;color:#0F172A;font-weight:700;text-align:right;border-bottom:2px solid #CBD5E1;padding:6px 8px}
+  .pb{break-after:page;page-break-after:always}
+  .ft{margin-top:10px;font-size:10px;color:#94a3b8;text-align:left}
+  </style></head><body>
+  <div class="hd"><div><div class="brand">سابليكو</div><div class="sl">برنامج الحضور والمرتبات</div></div>
+  <div><div class="t">${esc(title)}</div><div class="s">${esc(sub)}</div></div></div>
+  ${body}
+  <div class="ft">طُبع في ${new Date().toLocaleString('ar-EG')}</div>
+  <script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`);
+  w.document.close();
+}
+function attStatus(a){ return a.absUnperm ? 'غياب بدون إذن' : a.absPerm ? 'غياب بإذن' : (a.leaveType || 'حضور'); }
+function empLabel(id){ const e = EMPS.find(x => x.id === id); return e ? `${e.id} - ${e.name}` : 'جميع الموظفين'; }
+function printAtt(){
+  const f = window._attFilter || {emp:'', from:'', to:''};
+  const list = (window._attRows || []).slice().sort((a,b) => (PayEngine.idCmp(a.empId, b.empId)) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const rows = [];
+  let i = 0;
+  while (i < list.length) {
+    const id = list[i].empId, name = list[i].empName;
+    const grp = [];
+    while (i < list.length && list[i].empId === id) grp.push(list[i++]);
+    const days = grp.filter(a => PayEngine.classify(a).k === PayEngine.KIND.Attended).length;
+    const act = grp.reduce((t,a) => t + (a.actualMin || 0), 0);
+    const ot = grp.reduce((t,a) => t + (a.otMin || 0), 0);
+    const dl = grp.reduce((t,a) => t + (a.delayMin || 0), 0);
+    rows.push({ gh: `${id} - ${name}` });
+    grp.forEach(a => rows.push([a.date, a.empId, a.empName, a.in, a.out, hm(a.actualMin), hm(a.otMin), hm(a.delayMin), (a.holiday ? attStatus(a) + ' - ' + a.holiday : attStatus(a)), a.notes]));
+    rows.push({ tt: `إجمالي ${name}:   أيام الحضور ${days}   |   ساعات فعلية ${hm(act)}   |   إضافي ${hm(ot)}   |   تأخير ${hm(dl)}` });
+  }
+  printSections('تسجيل الحضور والانصراف', `${empLabel(f.emp)}  |  من ${f.from} إلى ${f.to}`, [{
+    headers: ['التاريخ','الكود','الاسم','الحضور','الانصراف','ساعات فعلية','إضافي','تأخير','الحالة','ملاحظات'],
+    rows
+  }]);
+}
+function printSummary(){
+  const rows = window._sumRows || [];
+  printSections('الملخص الشهري', `${empLabel(rep.emp)}  |  من ${rep.from} إلى ${rep.to}`, [{
+    headers: ['الكود','الاسم','الوظيفة','أيام الحضور','ساعات رسمية','ساعات فعلية','إضافي','تأخير','صافي الإضافي','أسبوعية','من الرصيد','مرضي','عارضة','عطلة رسمية','بديلة','غياب بإذن','غياب بدون إذن'],
+    rows: rows.map(r => [r.empId, r.name, r.job, r.daysAttended, hm(r.officialMin), hm(r.actualMin), hm(r.otMin), hm(r.delayMin), hm(r.netOtMin), r.weekly, r.annual, r.sick, r.casual, r.public, r.comp, r.permAbs, r.unpermAbs])
+  }]);
+}
+function printReports(){ if (rep.tab === "detail") printDetail(); else printSummary(); }
+function printDetail(){
+  const list = window._detail || [];
+  printSections('التقرير التفصيلي للحضور', `${empLabel(rep.emp)}  |  من ${rep.from} إلى ${rep.to}`, list.map(x => ({
+    title: `${x.emp.id} - ${x.emp.name}  (${x.emp.job})  |  أيام الحضور ${x.daysAttended}  |  إضافي ${hm(x.otMin)}  |  تأخير ${hm(x.delayMin)}`,
+    headers: ['التاريخ','اليوم','الحالة','عطلة','حضور','انصراف','ساعات فعلية','إضافي','تأخير','ملاحظات'],
+    rows: x.rows.map(r => [r.date, r.dayName, r.status, r.holiday, r.in, r.out, hm(r.actualMin), hm(r.ot), hm(r.delay), r.notes])
+  })));
+}
+function printPayroll(){
+  const rows = window._payRows || [];
+  printSections('كشف المرتبات', `${empLabel(pay.emp)}  |  من ${pay.from} إلى ${pay.to}`, [{
+    headers: ['الكود','الاسم','الأساسي','البدلات','أيام الحضور','الإضافي','تعويض العطلات','بدل الإجازات','إضافات','خصم التأخير','خصم الغياب','خصومات','الصافي'],
+    rows: rows.map(r => [r.empId, r.name, fmt(r.basic), fmt(r.allowances), r.daysAttended, fmt(r.otPay), fmt(r.holidayPay), fmt(r.unusedCash), fmt(r.extraAdd), fmt(r.delayDed), fmt(r.absDed), fmt(r.extraDeduct), fmt(r.net)])
+  }]);
+}
+
+function schedModel(){ return { title:'جدول الشيفتات الأسبوعي', sub:`سابليكو  •  من ${schedData.days[0].date} إلى ${schedData.days[6].date}`, days:schedData.days, rows:schedData.rows }; }
+function drawSchedule(m){
+  const S = 2, colName = 230, colJob = 150, colT = 86;
+  const W = colName + colJob + m.days.length * 2 * colT;
+  const topH = 60, subH = 34, hdrH = 34, sub2H = 28, rowH = 32, pad = 14;
+  const H = topH + subH + hdrH + sub2H + m.rows.length * rowH + pad;
+  const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext('2d'); g.scale(S, S);
+  const font = (w, px) => `${w} ${px}px "Segoe UI", Tahoma, Arial, sans-serif`;
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#0D9488'; g.fillRect(0, 0, W, topH);
+  g.fillStyle = '#FFFFFF'; g.font = font(800, 22); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(m.title, W / 2, topH / 2);
+  g.fillStyle = '#E6FFFA'; g.fillRect(0, topH, W, subH);
+  g.fillStyle = '#0B3B45'; g.font = font(700, 14); g.fillText(m.sub, W / 2, topH + subH / 2);
+
+  // أعمدة من اليمين لليسار: الاسم، الوظيفة، ثم لكل يوم حضور وانصراف
+  const cols = []; let x = W;
+  const add = w => { x -= w; cols.push({ x, w }); return cols[cols.length - 1]; };
+  const cName = add(colName), cJob = add(colJob);
+  const dayCols = m.days.map(() => [add(colT), add(colT)]);
+
+  const yH = topH + subH, yS = yH + hdrH, yB = yS + sub2H;
+  const cell = (cx, cy, cw, ch, fill, text, opt = {}) => {
+    g.fillStyle = fill; g.fillRect(cx, cy, cw, ch);
+    g.strokeStyle = '#D9E2EC'; g.lineWidth = 0.6; g.strokeRect(cx, cy, cw, ch);
+    g.fillStyle = opt.color || '#0F172A'; g.font = font(opt.weight || 600, opt.size || 13);
+    g.textAlign = opt.align || 'center'; g.textBaseline = 'middle';
+    const tx = opt.align === 'right' ? cx + cw - 10 : cx + cw / 2;
+    g.fillText(text, tx, cy + ch / 2);
+  };
+  // ترويسة
+  cell(cName.x, yH, cName.w, hdrH + sub2H, '#0B3B45', 'الاسم', { color: '#E6FFFA', weight: 700, size: 13, align: 'right' });
+  cell(cJob.x, yH, cJob.w, hdrH + sub2H, '#0B3B45', 'الوظيفة', { color: '#E6FFFA', weight: 700, size: 13, align: 'right' });
+  m.days.forEach((d, i) => {
+    const [a, b] = dayCols[i];
+    const x0 = Math.min(a.x, b.x), wd = a.w + b.w;
+    cell(x0, yH, wd, hdrH, '#0B3B45', `${d.name}   ${d.date.slice(8)}/${d.date.slice(5, 7)}`, { color: '#FFFFFF', weight: 800, size: 13 });
+    cell(a.x, yS, a.w, sub2H, '#105764', 'حضور', { color: '#CCFBF1', weight: 700, size: 12 });
+    cell(b.x, yS, b.w, sub2H, '#105764', 'انصراف', { color: '#CCFBF1', weight: 700, size: 12 });
+  });
+  // الصفوف
+  m.rows.forEach((r, ri) => {
+    const y = yB + ri * rowH, band = ri % 2 ? '#F8FAFC' : '#FFFFFF';
+    cell(cName.x, y, cName.w, rowH, band, r.name, { align: 'right', weight: 700 });
+    cell(cJob.x, y, cJob.w, rowH, band, r.job, { align: 'right', color: '#334155', weight: 500, size: 12 });
+    r.cells.forEach((c, i) => {
+      const [a, b] = dayCols[i];
+      if (c.off) { const x0 = Math.min(a.x, b.x); cell(x0, y, a.w + b.w, rowH, '#FDE68A', 'إجازة', { color: '#92400E', weight: 800 }); }
+      else {
+        const f = c.over ? '#CCFBF1' : band, col = c.over ? '#0B3B45' : '#0F172A', wt = c.over ? 800 : 600;
+        cell(a.x, y, a.w, rowH, f, t12(c.in), { color: col, weight: wt });
+        cell(b.x, y, b.w, rowH, f, t12(c.out), { color: col, weight: wt });
+      }
+    });
+  });
+  return cv;
+}
+async function canvasToPdf(cv){
+  const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.93));
+  const jpg = new Uint8Array(await blob.arrayBuffer());
+  const Wp = cv.width * 0.75, Hp = cv.height * 0.75;
+  const enc = new TextEncoder(); const parts = []; const offs = []; let len = 0;
+  const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, body) => {
+    offs[n] = len; push(`${n} 0 obj\n`);
+    if (typeof body === 'string') push(body); else { push(body.head); push(body.bin); push(body.tail); }
+    push('\nendobj\n');
+  };
+  push('%PDF-1.4\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${Wp} ${Hp}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+  obj(4, { head: `<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, bin: jpg, tail: '\nendstream' });
+  const content = `q ${Wp} 0 0 ${Hp} 0 0 cm /Im0 Do Q`;
+  obj(5, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  const xref = len;
+  let x = 'xref\n0 6\n0000000000 65535 f \n';
+  for (let i = 1; i <= 5; i++) x += String(offs[i]).padStart(10, '0') + ' 00000 n \n';
+  push(x);
+  push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+async function schedImage(kind){
+  if (!schedData) return;
+  const cv = drawSchedule(schedModel());
+  const name = `جدول-الشيفتات-${schedData.days[0].date}`;
+  try {
+    if (kind === 'jpg') download(await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.93)), name + '.jpg');
+    else download(await canvasToPdf(cv), name + '.pdf');
+  } catch (e) { alert('تعذر الحفظ: ' + e.message); }
+}
+function printSchedule(){
+  if (!schedData) return;
+  const w = window.open('', '_blank');
+  if (!w) { alert('اسمح للنوافذ المنبثقة عشان الطباعة'); return; }
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>جدول الشيفتات</title><style>
+  @page{size:A4 landscape;margin:10mm} body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#0f172a;margin:0}
+  .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0d9488;padding-bottom:8px;margin-bottom:10px}
+  .brand{font-size:22px;font-weight:800;color:#0b3b45} .t{font-size:17px;font-weight:700;text-align:left} .s{font-size:12px;color:#475569;text-align:left;margin-top:3px}
+  table{width:100%;border-collapse:collapse;font-size:11px} th{background:#0b3b45;color:#fff;padding:6px 3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  td{border-bottom:1px solid #e2e8f0;padding:5px 3px;text-align:center} tr{page-break-inside:avoid}
+  td.off{background:#FDE68A;color:#92400E;font-weight:800;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  td.ov{background:#CCFBF1;font-weight:800;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  </style></head><body>
+  <div class="hd"><div><div class="brand">سابليكو</div><div class="s">برنامج الحضور والمرتبات</div></div>
+  <div><div class="t">جدول الشيفتات الأسبوعي</div><div class="s">من ${schedData.days[0].date} إلى ${schedData.days[6].date}</div></div></div>
+  ${schedTableHtml(schedData, false)}
+  <script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`);
+  w.document.close();
+}
+
 // ---------------------------------------------------------------- الحضور
 let attFilter = {emp:'', from:'', to:''};
 async function viewAtt(){
   const [from,to] = monthRange();
   if (!attFilter.from) { attFilter.from = from; attFilter.to = to; }
   const rows = await api('GET', `/api/attendance?emp=${encodeURIComponent(attFilter.emp)}&from=${attFilter.from}&to=${attFilter.to}&limit=1000`);
+  window._attRows = rows; window._attFilter = {...attFilter};
   $('#app').innerHTML = `
   <div class="card">
     <h2>تسجيل الحضور والانصراف</h2>
@@ -241,7 +440,7 @@ async function viewAtt(){
       <label>إلى<input type="date" id="fTo" value="${attFilter.to}"></label>
       <button class="b g" onclick="filterAtt()">عرض</button>
       <button class="b g" onclick="exportUrl('/api/export/detail.xlsx?emp=${encodeURIComponent(attFilter.emp)}&from=${attFilter.from}&to=${attFilter.to}','attendance.xlsx')">تصدير إكسيل</button>
-      <button class="b g" onclick="window.print()">طباعة</button>
+      <button class="b g" onclick="printAtt()">طباعة</button>
     </div>
     <div class="wrap"><table><thead><tr><th>التاريخ</th><th>الكود</th><th>الاسم</th><th>الحضور</th><th>الانصراف</th><th>ساعات فعلية</th><th>إضافي</th><th>تأخير</th><th>الحالة</th><th>ملاحظات</th><th class="noprint"></th></tr></thead><tbody>
     ${rows.map(a=>`<tr>
@@ -368,19 +567,19 @@ async function viewReports(){
       <button class="b" onclick="rep={...rep,emp:$('#rEmp').value,from:$('#rFrom').value,to:$('#rTo').value};viewReports()">عرض</button>
       <button class="b g" onclick="repTab('summary')">الملخص الشهري</button>
       <button class="b g" onclick="repTab('detail')">التفصيلي</button>
-      <button class="b g" onclick="window.print()">طباعة</button>
+      <button class="b g" onclick="printReports()">طباعة</button>
       <button class="b g" onclick="exportUrl('/api/export/${rep.tab==='summary'?'summary':'detail'}.xlsx?emp=${rep.emp}&from=${rep.from}&to=${rep.to}','report.xlsx')">تصدير إكسيل</button>
     </div>
   </div><div id="repBody"></div>`;
   const qs = `emp=${encodeURIComponent(rep.emp)}&from=${rep.from}&to=${rep.to}`;
   if (rep.tab==='summary') {
-    const d = await api('GET','/api/report/summary?'+qs);
+    const d = await api('GET','/api/report/summary?'+qs); window._sumRows = d.rows;
     const cols = ['الكود','الاسم','الوظيفة','أيام الحضور','ساعات رسمية','ساعات فعلية','إضافي','تأخير','صافي الإضافي','أسبوعية','من الرصيد','مرضي','عارضة','عطلة رسمية','بديلة','غياب بإذن','غياب بدون إذن'];
     $('#repBody').innerHTML = `<div class="card"><h2>الملخص الشهري (${rep.from} → ${rep.to})</h2><div class="wrap"><table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>
       ${d.rows.map(r=>`<tr><td>${esc(r.empId)}</td><td>${esc(r.name)}</td><td>${esc(r.job)}</td><td>${r.daysAttended}</td><td>${hm(r.officialMin)}</td><td>${hm(r.actualMin)}</td><td>${hm(r.otMin)}</td><td>${hm(r.delayMin)}</td><td>${hm(r.netOtMin)}</td><td>${r.weekly}</td><td>${r.annual}</td><td>${r.sick}</td><td>${r.casual}</td><td>${r.public}</td><td>${r.comp}</td><td>${r.permAbs}</td><td>${r.unpermAbs}</td></tr>`).join('')||'<tr><td colspan=17>لا بيانات</td></tr>'}
     </tbody></table></div></div>`;
   } else {
-    const d = await api('GET','/api/report/detail?'+qs);
+    const d = await api('GET','/api/report/detail?'+qs); window._detail = d.list;
     $('#repBody').innerHTML = d.list.map(x=>`<div class="card"><h2>${esc(x.emp.id)} - ${esc(x.emp.name)} <span class="muted">${esc(x.emp.job)}</span></h2>
       <div class="muted">أيام الحضور ${x.daysAttended} | إضافي ${hm(x.otMin)} | تأخير ${hm(x.delayMin)} | أسبوعية ${x.weekly} | مرضي ${x.sick} | عارضة ${x.casual} | عطلة ${x.public} | بديلة ${x.comp} | غياب بإذن ${x.permAbs} | بدون إذن ${x.unpermAbs}</div>
       <div class="wrap" style="max-height:none"><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>عطلة</th><th>حضور</th><th>انصراف</th><th>ساعات فعلية</th><th>إضافي</th><th>تأخير</th><th>ملاحظات</th></tr></thead><tbody>
@@ -394,7 +593,7 @@ function repTab(t){ rep.tab=t; viewReports(); }
 let pay = {emp:'', from:'', to:''};
 async function viewPayroll(){
   if (!pay.from) [pay.from, pay.to] = monthRange();
-  const d = await api('GET',`/api/report/payroll?emp=${encodeURIComponent(pay.emp)}&from=${pay.from}&to=${pay.to}`);
+  const d = await api('GET',`/api/report/payroll?emp=${encodeURIComponent(pay.emp)}&from=${pay.from}&to=${pay.to}`); window._payRows = d.rows;
   $('#app').innerHTML = `
   <div class="card">
     <h2>كشف المرتبات</h2>
@@ -404,7 +603,7 @@ async function viewPayroll(){
       <label>إلى<input type="date" id="pTo" value="${pay.to}"></label>
       <button class="b" onclick="pay={emp:$('#pEmp').value,from:$('#pFrom').value,to:$('#pTo').value};viewPayroll()">عرض</button>
       <button class="b g" onclick="exportUrl('/api/export/payroll.xlsx?emp=${pay.emp}&from=${pay.from}&to=${pay.to}','payroll.xlsx')">تصدير إكسيل</button>
-      <button class="b g" onclick="window.print()">طباعة</button>
+      <button class="b g" onclick="printPayroll()">طباعة</button>
     </div>
     <div class="muted">الحساب: الأجر اليومي = الأساسي ÷ ${SET.daysInMonth}، وأجر الساعة = اليومي ÷ ${SET.payHoursPerDay}. الإضافي بمعامل ${SET.otMultiplier}. تقريب الإضافي: ${SET.otRounding==='nearest15'?'لأقرب ربع ساعة':SET.otRounding}.</div>
     <div class="wrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الأساسي</th><th>البدلات</th><th>أيام</th><th>الإضافي</th><th>تعويض العطلات</th><th>بدل الإجازات</th><th>إضافات</th><th>خصم تأخير</th><th>خصم غياب</th><th>خصومات</th><th>الصافي</th><th></th></tr></thead><tbody>
@@ -498,19 +697,62 @@ async function tipsDel(id){ if(!confirm('حذف هذا التوزيع؟')) retur
 
 // ---------------------------------------------------------------- الشيفتات
 let sched = {week:''};
+let schedData = null;
 async function viewSchedule(){
   if (!sched.week) { const d=new Date(); const off=(d.getDay()+1)%7; d.setDate(d.getDate()-off); sched.week=d.toISOString().slice(0,10); }
-  const body = `<div class="card"><h2>جدول الشيفتات الأسبوعي</h2>
-    <div class="row"><label>بداية الأسبوع<input type="date" id="sWeek" value="${sched.week}"></label><button class="b" onclick="sched.week=$('#sWeek').value;viewSchedule()">عرض</button>
-    ${can('schedule.write')?'<button class="b g" onclick="schedEdit()">تعديل الشيفتات الافتراضية</button>':''}
-    <button class="b g" onclick="exportSched()">تصدير إكسيل</button><button class="b g" onclick="window.print()">طباعة</button></div>
-    <div id="sBody"></div></div>`;
-  $('#app').innerHTML = body;
-  const r = await api('POST','/api/schedule', {weekStart:sched.week, rows:EMPS.map(e=>({empId:e.id, offDay:e.weeklyOff, in:e.shiftIn, out:e.shiftOut}))});
-  $('#sBody').innerHTML = `<div class="wrap"><table><thead><tr><th>الاسم</th><th>الوظيفة</th>${r.days.map(d=>`<th>${d.name}<br><span class="muted">${d.date.slice(5)}</span></th>`).join('')}</tr></thead><tbody>
-   ${r.rows.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.job)}</td>${x.cells.map(c=>`<td>${c.off?'<span class="tag">إجازة</span>':`${c.in} - ${c.out}`}</td>`).join('')}</tr>`).join('')}
+  schedData = await api('POST','/api/schedule', {weekStart:sched.week, rows:[]});
+  window._sched = schedData;
+  $('#app').innerHTML = `<div class="card"><h2>جدول الشيفتات الأسبوعي</h2>
+    <div class="row">
+      <label>بداية الأسبوع<input type="date" id="sWeek" value="${sched.week}"></label>
+      <button class="b" onclick="sched.week=$('#sWeek').value;viewSchedule()">عرض</button>
+      ${can('schedule.write')?'<button class="b g" onclick="schedEdit()">الشيفتات الافتراضية</button>':''}
+    </div>
+    <div class="row">
+      <button class="b g" onclick="exportSched()">📊 تصدير إكسيل</button>
+      <button class="b g" onclick="schedImage('jpg')">🖼 حفظ JPG</button>
+      <button class="b g" onclick="schedImage('pdf')">📄 حفظ PDF</button>
+      <button class="b g" onclick="printSchedule()">🖨 طباعة</button>
+    </div>
+    ${can('schedule.write')?'<div class="muted">اضغطي على أي يوم لتعديل الحضور والانصراف أو الإجازة لهذا اليوم بس. الخانات المعدّلة بتتميز بلون مختلف.</div>':''}
+    <div id="sBody" class="${can('schedule.write')?'edit':''}"></div></div>`;
+  $('#sBody').innerHTML = schedTableHtml(schedData, true);
+  $('#sBody').onclick = e => { const td = e.target.closest('td[data-emp]'); if (td && can('schedule.write')) shiftEdit(td.dataset.emp, td.dataset.date); };
+}
+function t12(hm){ if(!hm) return ''; const [h,m]=hm.split(':').map(Number); const hh=h%12===0?12:h%12; return `${hh}:${String(m).padStart(2,'0')} ${h<12?'ص':'م'}`; }
+function schedTableHtml(r, interactive){
+  const att = (c,id,date) => interactive ? ` data-emp="${esc(id)}" data-date="${date}"` : '';
+  return `<div class="wrap" style="margin-top:10px"><table><thead>
+    <tr><th rowspan="2">الاسم</th><th rowspan="2">الوظيفة</th>${r.days.map(d=>`<th colspan="2">${d.name}<br><span style="font-weight:400;opacity:.85">${d.date.slice(8)}/${d.date.slice(5,7)}</span></th>`).join('')}</tr>
+    <tr>${r.days.map(()=>`<th>حضور</th><th>انصراف</th>`).join('')}</tr></thead><tbody>
+    ${r.rows.map(x=>`<tr><td style="text-align:right;font-weight:700">${esc(x.name)}</td><td style="text-align:right">${esc(x.job)}</td>
+      ${x.cells.map(c => c.off
+        ? `<td colspan="2" class="off"${att(c,x.id,c.date)}>إجازة</td>`
+        : `<td class="${c.over?'ov':''}"${att(c,x.id,c.date)}>${t12(c.in)}</td><td class="${c.over?'ov':''}"${att(c,x.id,c.date)}>${t12(c.out)}</td>`).join('')}
+    </tr>`).join('') || `<tr><td colspan="16">لا يوجد موظفين نشطين</td></tr>`}
   </tbody></table></div>`;
-  window._sched = r;
+}
+function shiftEdit(empId, date){
+  const row = schedData.rows.find(r => r.id === empId);
+  const idx = schedData.days.findIndex(d => d.date === date);
+  const c = row.cells[idx];
+  dlg.showModal();
+  $('#dlgBody').innerHTML = `<h2>${esc(row.name)}</h2><div class="muted">${schedData.days[idx].name} - ${date}</div>
+   <div class="grid" style="margin-top:10px">
+     <label>الحضور<input type="time" id="seIn" value="${c.in}"></label>
+     <label>الانصراف<input type="time" id="seOut" value="${c.out}"></label>
+     <label><span><input type="checkbox" id="seOff" ${c.off?'checked':''}> إجازة في هذا اليوم</span></label>
+   </div><div id="msg"></div>
+   <div class="row" style="margin-top:14px"><button class="b" onclick="shiftSave('${empId}','${date}')">حفظ</button>
+   <button class="b g" onclick="shiftReset('${empId}','${date}')">استعادة الافتراضي</button></div>`;
+}
+async function shiftSave(empId, date){
+  try { await api('PUT','/api/schedule/cell',{date, empId, in:$('#seIn').value, out:$('#seOut').value, off:$('#seOff').checked}); dlg.close(); viewSchedule(); }
+  catch(e){ $('#dlgBody').querySelector('#msg').textContent = e.message; }
+}
+async function shiftReset(empId, date){
+  try { await api('PUT','/api/schedule/cell',{date, empId, reset:true}); dlg.close(); viewSchedule(); }
+  catch(e){ $('#dlgBody').querySelector('#msg').textContent = e.message; }
 }
 function exportSched(){
   const rows = EMPS.map(e=>({empId:e.id, offDay:e.weeklyOff, in:e.shiftIn, out:e.shiftOut}));

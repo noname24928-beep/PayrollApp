@@ -7,7 +7,7 @@ namespace PayrollApp;
 /// كاتب ملفات إكسيل بسيط (بدون مكتبات خارجية) يدعم RTL والدمج والتنسيقات
 public class XlsxBook
 {
-    public const int Normal = 0, Header = 1, Title = 2, Num = 3, Dur = 4, Bold = 5, Cell = 6, CellNum = 7, CellDur = 8, CellInt = 9, Total = 10, TotalNum = 11, TotalDur = 12, Sub = 13, Money = 14, TotalMoney = 15;
+    public const int Normal = 0, Header = 1, Title = 2, Num = 3, Dur = 4, Bold = 5, Cell = 6, CellNum = 7, CellDur = 8, CellInt = 9, Total = 10, TotalNum = 11, TotalDur = 12, Sub = 13, Money = 14, TotalMoney = 15, Off = 16, Over = 17;
 
     public class Sheet
     {
@@ -94,12 +94,12 @@ public class XlsxBook
         sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
         sb.Append("<numFmts count=\"2\"><numFmt numFmtId=\"164\" formatCode=\"0.00\"/><numFmt numFmtId=\"165\" formatCode=\"#,##0.00\"/></numFmts>");
         sb.Append("<fonts count=\"4\"><font><sz val=\"11\"/><name val=\"Arial\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FFFFFFFF\"/><name val=\"Arial\"/></font><font><b/><sz val=\"11\"/><name val=\"Arial\"/></font><font><b/><sz val=\"14\"/><color rgb=\"FFFFFFFF\"/><name val=\"Arial\"/></font></fonts>");
-        sb.Append("<fills count=\"6\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF0B3B45\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF0D9488\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFD4EFDF\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEDEFF1\"/></patternFill></fill></fills>");
+        sb.Append("<fills count=\"8\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF0B3B45\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF0D9488\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFD4EFDF\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEDEFF1\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFDE68A\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFCCFBF1\"/></patternFill></fill></fills>");
         sb.Append("<borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color rgb=\"FFBDC3C7\"/></left><right style=\"thin\"><color rgb=\"FFBDC3C7\"/></right><top style=\"thin\"><color rgb=\"FFBDC3C7\"/></top><bottom style=\"thin\"><color rgb=\"FFBDC3C7\"/></bottom><diagonal/></border></borders>");
         sb.Append("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
         string Xf(int num, int font, int fill, int border, string align = "center") =>
             $"<xf numFmtId=\"{num}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"{align}\" vertical=\"center\" wrapText=\"1\"/></xf>";
-        sb.Append("<cellXfs count=\"16\">");
+        sb.Append("<cellXfs count=\"18\">");
         sb.Append(Xf(0, 0, 0, 0, "general"));   // 0 Normal
         sb.Append(Xf(0, 1, 2, 1));              // 1 Header
         sb.Append(Xf(0, 3, 3, 0));              // 2 Title
@@ -116,6 +116,8 @@ public class XlsxBook
         sb.Append(Xf(0, 2, 5, 1));              // 13 Sub
         sb.Append(Xf(165, 0, 0, 1));            // 14 Money
         sb.Append(Xf(165, 2, 4, 1));            // 15 TotalMoney
+        sb.Append(Xf(0, 2, 6, 1));              // 16 Off (amber)
+        sb.Append(Xf(0, 2, 7, 1));              // 17 Over (light teal)
         sb.Append("</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>");
         return sb.ToString();
     }

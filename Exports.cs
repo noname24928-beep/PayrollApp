@@ -164,24 +164,42 @@ public static class Exports
     {
         var b = new XlsxBook();
         var start = Engine.D(s.WeekStart) ?? DateOnly.FromDateTime(DateTime.Today);
-        var sh = TitleBlock(b, "جدول الشيفتات", d, "جدول الشيفتات الأسبوعي", $"من {Engine.S(start)} إلى {Engine.S(start.AddDays(6))}", 9);
-        sh.Set(4, 1, "الاسم", XlsxBook.Header); sh.Set(4, 2, "الوظيفة", XlsxBook.Header); sh.Widths[1] = 24; sh.Widths[2] = 16;
-        for (int i = 0; i < 7; i++) { var dd = start.AddDays(i); sh.Set(4, 3 + i, $"{Engine.DayName(dd)}\n{dd:dd/MM}", XlsxBook.Header); sh.Widths[3 + i] = 16; }
-        sh.Heights[4] = 34;
-        int r = 5;
-        var rows = s.Rows.Select(x => new { x, e = d.Employees.FirstOrDefault(e => e.Id == x.EmpId) }).Where(x => x.e != null)
-            .OrderBy(x => Engine.JobRank(x.e.Job)).ThenBy(x => int.TryParse(x.e.Id, out var n) ? n : 9999);
-        foreach (var x in rows)
+        int cols = 3 + 14 + 1;
+        var sh = TitleBlock(b, "جدول الشيفتات", d, "جدول الشيفتات الأسبوعي", $"من {start:dd/MM/yyyy} إلى {start.AddDays(6):dd/MM/yyyy}", cols);
+        sh.Widths[1] = 9; sh.Widths[2] = 26; sh.Widths[3] = 18;
+        sh.Set(4, 1, "الكود", XlsxBook.Header); sh.Merge(4, 1, 5, 1); sh.FillStyle(5, 1, 1, XlsxBook.Header);
+        sh.Set(4, 2, "الاسم", XlsxBook.Header); sh.Merge(4, 2, 5, 2); sh.FillStyle(5, 2, 2, XlsxBook.Header);
+        sh.Set(4, 3, "الوظيفة", XlsxBook.Header); sh.Merge(4, 3, 5, 3); sh.FillStyle(5, 3, 3, XlsxBook.Header);
+        for (int i = 0; i < 7; i++)
         {
-            string inT = !string.IsNullOrWhiteSpace(x.x.In) ? x.x.In : (x.e.ShiftIn != "" ? x.e.ShiftIn : d.Settings.DefaultShiftIn);
-            string outT = !string.IsNullOrWhiteSpace(x.x.Out) ? x.x.Out : (x.e.ShiftOut != "" ? x.e.ShiftOut : (x.e.Female ? d.Settings.WomenShiftOut : d.Settings.DefaultShiftOut));
-            sh.Set(r, 1, x.e.Name); sh.Set(r, 2, x.e.Job);
+            int c = 4 + i * 2; var dd = start.AddDays(i);
+            sh.Set(4, c, $"{Engine.DayName(dd)}  {dd:dd/MM}", XlsxBook.Header);
+            sh.Merge(4, c, 4, c + 1); sh.FillStyle(4, c, c + 1, XlsxBook.Header);
+            sh.Set(5, c, "حضور", XlsxBook.Sub); sh.Set(5, c + 1, "انصراف", XlsxBook.Sub);
+            sh.Widths[c] = 12; sh.Widths[c + 1] = 12;
+        }
+        sh.Set(4, cols, "ملاحظات", XlsxBook.Header); sh.Merge(4, cols, 5, cols); sh.FillStyle(5, cols, cols, XlsxBook.Header); sh.Widths[cols] = 22;
+        sh.Heights[4] = 30; sh.Heights[5] = 22; sh.FreezeRow = 5;
+
+        var grid = Engine.BuildSchedule(d, start);
+        int r = 6;
+        foreach (var g in grid)
+        {
+            sh.Set(r, 1, g.Id, XlsxBook.CellInt); sh.Set(r, 2, g.Name, XlsxBook.Cell); sh.Set(r, 3, g.Job, XlsxBook.Cell);
             for (int i = 0; i < 7; i++)
             {
-                var dd = start.AddDays(i);
-                bool off = Engine.Norm(Engine.DayName(dd)) == Engine.Norm(x.x.OffDay ?? "");
-                sh.Set(r, 3 + i, off ? "إجازة" : $"{T12(inT)} - {T12(outT)}", off ? XlsxBook.Sub : XlsxBook.Cell);
+                int c = 4 + i * 2; var cell = g.Cells[i];
+                if (cell.Off)
+                {
+                    sh.Set(r, c, "إجازة", XlsxBook.Off); sh.Set(r, c + 1, "إجازة", XlsxBook.Off);
+                }
+                else
+                {
+                    var st = cell.Over ? XlsxBook.Over : XlsxBook.Cell;
+                    sh.Set(r, c, cell.In, st); sh.Set(r, c + 1, cell.Out, st);
+                }
             }
+            sh.Set(r, cols, "", XlsxBook.Cell);
             r++;
         }
         return b;

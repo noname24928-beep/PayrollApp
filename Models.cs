@@ -47,6 +47,15 @@ public class Att
     public string CreatedAt { get; set; } = "";
 }
 
+public class ShiftCell
+{
+    public string Date { get; set; } = "";        // yyyy-MM-dd
+    public string EmpId { get; set; } = "";
+    public string In { get; set; } = "";
+    public string Out { get; set; } = "";
+    public bool Off { get; set; }
+}
+
 public class Holiday { public string Date { get; set; } = ""; public string Name { get; set; } = ""; }
 
 public class Settings
@@ -160,6 +169,7 @@ public class AppData
     public List<TipsDist> Tips { get; set; } = new();
     public List<Eval> Evals { get; set; } = new();
     public List<Decision> Decisions { get; set; } = new();
+    public List<ShiftCell> Shifts { get; set; } = new();
     public List<AuditEntry> Audit { get; set; } = new();
     public List<string> ImportNotes { get; set; } = new();
 }

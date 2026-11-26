@@ -46,6 +46,10 @@ public class PayrollRow
     public List<DayRow> Rows { get; set; } = new();
 }
 
+
+public class ShiftGridCell { public string Date { get; set; } = ""; public string Name { get; set; } = ""; public bool Off { get; set; } public string In { get; set; } = ""; public string Out { get; set; } = ""; public bool Over { get; set; } }
+public class ShiftGridRow { public string Id { get; set; } = ""; public string Name { get; set; } = ""; public string Job { get; set; } = ""; public List<ShiftGridCell> Cells { get; set; } = new(); }
+
 public static class Engine
 {
     static readonly string[] DayNames = { "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" };
@@ -317,4 +321,33 @@ public static class Engine
     }
 
     public static string Grade(double pct) => pct >= 0.9 ? "ممتاز" : pct >= 0.8 ? "جيد جداً" : pct >= 0.65 ? "جيد" : "بحاجة لتطوير";
+
+    /// جدول الشيفتات: الافتراضي من بيانات الموظف، ولكل يوم تعديل لو موجود
+    public static List<ShiftGridRow> BuildSchedule(AppData d, DateOnly start)
+    {
+        var st = d.Settings;
+        var days = Enumerable.Range(0, 7).Select(i => start.AddDays(i)).ToList();
+        var emps = d.Employees.Where(e => e.Active)
+            .OrderBy(e => JobRank(e.Job)).ThenBy(e => int.TryParse(e.Id, out var n) ? n : 9999).ThenBy(e => e.Id).ToList();
+        return emps.Select(e => new ShiftGridRow
+        {
+            Id = e.Id, Name = e.Name, Job = e.Job,
+            Cells = days.Select(dy =>
+            {
+                var date = S(dy);
+                var inT = !string.IsNullOrEmpty(e.ShiftIn) ? e.ShiftIn : st.DefaultShiftIn;
+                var outT = !string.IsNullOrEmpty(e.ShiftOut) ? e.ShiftOut : (e.Female ? st.WomenShiftOut : st.DefaultShiftOut);
+                var off = !string.IsNullOrEmpty(e.WeeklyOff) && Norm(DayName(dy)) == Norm(e.WeeklyOff);
+                var c = new ShiftGridCell { Date = date, Name = DayName(dy), Off = off, In = inT, Out = outT };
+                var ov = d.Shifts.FirstOrDefault(x => x.EmpId == e.Id && x.Date == date);
+                if (ov != null)
+                {
+                    c.Over = true;
+                    c.Off = ov.Off;
+                    if (!ov.Off) { c.In = ov.In != "" ? ov.In : inT; c.Out = ov.Out != "" ? ov.Out : outT; }
+                }
+                return c;
+            }).ToList()
+        }).ToList();
+    }
 }
