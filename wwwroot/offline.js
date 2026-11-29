@@ -217,7 +217,7 @@ const Off = (() => {
     const st = d.settings;
     const start = EN.D(startStr);
     const days = [0,1,2,3,4,5,6].map(i => new Date(start.getTime() + i * 86400000));
-    const emps = (d.employees || []).filter(e => e.active !== false)
+    const emps = (d.employees || []).filter(e => e.active !== false && e.inSchedule !== false)
       .sort((a, b) => (EN.jobRank(a.job) - EN.jobRank(b.job)) || EN.idCmp(a.id, b.id));
     const shifts = d.shifts || [];
     return emps.map(e => ({
@@ -317,6 +317,11 @@ const Off = (() => {
       if (path.startsWith('/api/attendance/')) return W.attendance_update(d, decodeURIComponent(path.split('/').pop()), body);
       if (path.startsWith('/api/employees/')) return W.employee_update(d, decodeURIComponent(path.split('/').pop()), body);
       if (path === '/api/payroll/decision') return W.decision(d, body);
+      if (path === '/api/schedule/visibility') {
+        const e = emp(d, body.empId); if (!e) throw err('الموظف غير موجود', 404);
+        e.inSchedule = !!body.show; queue('PUT', '/api/schedule/visibility', body);
+        return { id: e.id, inSchedule: e.inSchedule };
+      }
       if (path === '/api/schedule/cell') {
         if (!EN.D(body.date)) throw err('التاريخ غير صحيح');
         if (!emp(d, body.empId)) throw err('الموظف غير موجود', 404);
@@ -345,7 +350,19 @@ const Off = (() => {
     }
     if (method === 'DELETE') {
       if (path.startsWith('/api/attendance/')) return W.attendance_delete(d, decodeURIComponent(path.split('/').pop()));
-      if (path.startsWith('/api/employees/')) throw err('حذف الموظف يتم من الكمبيوتر', 403);
+      if (path.startsWith('/api/employees/')) {
+        const id = decodeURIComponent(path.split('/').pop());
+        const force = u.searchParams.get('force') === 'true';
+        const e = emp(d, id); if (!e) throw err('الموظف غير موجود', 404);
+        const recs = d.attendance.filter(a => a.empId === id).length;
+        if (recs > 0 && !force) throw err(`للموظف ${recs} سجل حضور. اختاري الحذف الكامل (مع سجلاته) أو عطّليه بدل الحذف.`, 409);
+        d.attendance = d.attendance.filter(a => a.empId !== id);
+        d.decisions = d.decisions.filter(x => x.empId !== id);
+        d.shifts = (d.shifts || []).filter(x => x.empId !== id);
+        d.employees = d.employees.filter(x => x.id !== id);
+        queue('DELETE', '/api/employees/' + encodeURIComponent(id) + (force ? '?force=true' : ''), null);
+        return { deleted: recs };
+      }
       if (path.startsWith('/api/tips/')) {
         const id = path.split('/').pop(); d.tips = d.tips.filter(t => t.id !== id);
         if (id.startsWith('tmp-')) dropTmp(id); else queue('DELETE', path, null); return {};
@@ -465,7 +482,7 @@ const Off = (() => {
   }
 
   function start() {
-    setInterval(() => { if (S.offlineSession) syncNow(); }, 30000);
+    setInterval(() => { if (S.offlineSession) syncNow(); }, 30 * 60 * 1000);
     window.addEventListener('online', () => syncNow());
     syncNow();
   }

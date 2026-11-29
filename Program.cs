@@ -186,15 +186,32 @@ Req(app.MapPut("/api/employees/{id}", (string id, Employee e, HttpContext c) => 
     return Results.Ok(ex);
 })), "employees.write");
 
-Req(app.MapDelete("/api/employees/{id}", (string id, HttpContext c) => store.Write(d =>
+Req(app.MapDelete("/api/employees/{id}", (string id, bool? force, HttpContext c) => store.Write(d =>
 {
     var ex = d.Employees.FirstOrDefault(x => x.Id == id);
     if (ex == null) return Err("الموظف غير موجود", 404);
-    if (d.Attendance.Any(a => a.EmpId == id)) return Err("للموظف سجلات حضور. بدل الحذف عطّله (غير نشط) حتى لا تضيع بياناته.", 409);
+    int recs = d.Attendance.Count(a => a.EmpId == id);
+    if (recs > 0 && force != true)
+        return Err($"للموظف {recs} سجل حضور. اختاري الحذف الكامل (مع سجلاته) أو عطّليه بدل الحذف.", 409);
+    if (force == true)
+    {
+        d.Attendance.RemoveAll(a => a.EmpId == id);
+        d.Decisions.RemoveAll(x => x.EmpId == id);
+        d.Shifts.RemoveAll(x => x.EmpId == id);
+    }
     d.Employees.Remove(ex);
-    store.Audit(Cur(c).Username, "حذف موظف", $"{id} - {ex.Name}");
-    return Results.Ok();
+    store.Audit(Cur(c).Username, "حذف موظف" + (force == true ? " (مع سجلاته)" : ""), $"{id} - {ex.Name}");
+    return Results.Ok(new { deleted = recs });
 })), "employees.delete");
+
+Req(app.MapPut("/api/schedule/visibility", (VisIn v, HttpContext c) => store.Write(d =>
+{
+    var e = d.Employees.FirstOrDefault(x => x.Id == v.EmpId);
+    if (e == null) return Err("الموظف غير موجود", 404);
+    e.InSchedule = v.Show;
+    store.Audit(Cur(c).Username, v.Show ? "إظهار موظف في الجدول" : "إخفاء موظف من الجدول", $"{e.Id} - {e.Name}");
+    return Results.Ok(new { e.Id, e.InSchedule });
+})), "schedule.write");
 
 // ---------------------------------------------------------------- الحضور
 string ApplyLeave(AppData d, Att a)
@@ -595,4 +612,5 @@ public class TipsRecIn { public List<TipRow> Rows { get; set; } = new(); public 
 public class PaidIn { public string EmpId { get; set; } public bool Paid { get; set; } }
 public class SchedRow { public string EmpId { get; set; } public string OffDay { get; set; } public string In { get; set; } public string Out { get; set; } }
 public class SchedIn { public string WeekStart { get; set; } public List<SchedRow> Rows { get; set; } = new(); }
+public class VisIn { public string EmpId { get; set; } = ""; public bool Show { get; set; } = true; }
 public class ShiftCellIn { public string Date { get; set; } = ""; public string EmpId { get; set; } = ""; public string In { get; set; } = ""; public string Out { get; set; } = ""; public bool Off { get; set; } public bool Reset { get; set; } }

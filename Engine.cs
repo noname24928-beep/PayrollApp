@@ -327,7 +327,7 @@ public static class Engine
     {
         var st = d.Settings;
         var days = Enumerable.Range(0, 7).Select(i => start.AddDays(i)).ToList();
-        var emps = d.Employees.Where(e => e.Active)
+        var emps = d.Employees.Where(e => e.Active && e.InSchedule)
             .OrderBy(e => JobRank(e.Job)).ThenBy(e => int.TryParse(e.Id, out var n) ? n : 9999).ThenBy(e => e.Id).ToList();
         return emps.Select(e => new ShiftGridRow
         {

@@ -21,6 +21,7 @@ public class Employee
     public bool Active { get; set; } = true;
     public string Notes { get; set; } = "";
     public bool Incomplete { get; set; }
+    public bool InSchedule { get; set; } = true;   // يظهر في الجدول الأسبوعي
 }
 
 public class Att

@@ -1,90 +1,132 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="teal">
 <head>
 <meta charset="utf-8">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("pay-theme")||"teal"}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>سابليكو - الحضور والمرتبات</title>
-<meta name="theme-color" content="#0B3D2E">
+<meta name="theme-color" content="#0B3B45">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="الحضور والمرتبات">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
-:root{
-  --ink:#0F172A; --ink2:#334155; --mut:#64748B; --line:#E2E8F0; --bg:#F1F5F9;
-  --teal:#0D9488; --teal2:#14B8A6; --deep:#0B3B45; --deep2:#105764; --gold:#F59E0B;
-  --bad:#DC2626; --ok:#16A34A; --card:#FFFFFF;
-  --r:18px; --sh:0 1px 2px rgba(15,23,42,.05), 0 8px 24px rgba(15,23,42,.06);
+:root,[data-theme="teal"]{
+  --bg1:#F1F5F9;--bg2:#E0EAFF;--card:#FFFFFF;--ink:#0F172A;--ink2:#334155;--mut:#64748B;--line:#E2E8F0;
+  --head1:#0B3B45;--head2:#105764;--acc1:#0D9488;--acc2:#14B8A6;--gold:#F59E0B;--thfg:#E6FFFA;--zebra:#FBFDFF;--hover:#F0FDFA;--ov:#CCFBF1;
+  --r:18px;--sh:0 1px 2px rgba(15,23,42,.05),0 8px 24px rgba(15,23,42,.06);--font:"Segoe UI",Tahoma,Arial,sans-serif;
+  --bgimg:radial-gradient(1200px 500px at 90% -10%,#d7f3ee 0,transparent 60%),radial-gradient(900px 500px at -10% 10%,#e0eaff 0,transparent 55%),#F1F5F9;
+}
+[data-theme="emerald"]{
+  --bg1:#F4F1E8;--bg2:#E9F3EC;--card:#FFFDF7;--ink:#1F2A24;--ink2:#34443A;--mut:#6B7A70;--line:#E6DFC8;
+  --head1:#0B3D2E;--head2:#12795A;--acc1:#12795A;--acc2:#1E9E74;--gold:#C9A227;--thfg:#F1DE9A;--zebra:#FBF8EE;--hover:#F3F8EF;--ov:#E4F3E1;
+  --r:12px;--sh:0 2px 10px rgba(11,61,46,.08);--font:Tahoma,Arial,sans-serif;
+  --bgimg:radial-gradient(900px 400px at 100% 0,#e5efe2 0,transparent 60%),#F4F1E8;
+}
+[data-theme="night"]{
+  --bg1:#0B1220;--bg2:#0B1220;--card:#111A2E;--ink:#E5E7EB;--ink2:#CBD5E1;--mut:#94A3B8;--line:#1F2A44;
+  --head1:#0F2A4A;--head2:#16406E;--acc1:#38BDF8;--acc2:#7DD3FC;--gold:#FBBF24;--thfg:#E0F2FE;--zebra:#13203A;--hover:#1A2A48;--ov:#164E63;
+  --r:16px;--sh:0 10px 30px rgba(0,0,0,.35);--font:"Segoe UI",Tahoma,Arial,sans-serif;
+  --bgimg:radial-gradient(900px 500px at 100% -10%,#15305a 0,transparent 60%),#0B1220;
+}
+[data-theme="luxury"]{
+  --bg1:#0E0D0B;--bg2:#0E0D0B;--card:#17150F;--ink:#F3E6BE;--ink2:#E0CF97;--mut:#B3A06A;--line:#34301F;
+  --head1:#050505;--head2:#2A2412;--acc1:#C9A227;--acc2:#E8C872;--gold:#E8C872;--thfg:#E8C872;--zebra:#1C1A13;--hover:#241F12;--ov:#3A3117;
+  --r:10px;--sh:0 12px 36px rgba(0,0,0,.5);--font:"Traditional Arabic","Times New Roman",Georgia,serif;
+  --bgimg:radial-gradient(900px 500px at 50% -20%,#2a2412 0,transparent 60%),#0E0D0B;
+}
+[data-theme="sand"]{
+  --bg1:#FBF5EA;--bg2:#FBF5EA;--card:#FFFBF3;--ink:#3B2F1E;--ink2:#5A4A33;--mut:#8A7660;--line:#EADCC4;
+  --head1:#7C4A1E;--head2:#A86B2E;--acc1:#C2782E;--acc2:#E09A4A;--gold:#D9A441;--thfg:#FFF3E0;--zebra:#FCF6EC;--hover:#FFF4E3;--ov:#FBE3C4;
+  --r:14px;--sh:0 2px 12px rgba(124,74,30,.10);--font:Tahoma,Arial,sans-serif;
+  --bgimg:radial-gradient(900px 400px at 0 0,#f6e7cc 0,transparent 60%),#FBF5EA;
+}
+[data-theme="violet"]{
+  --bg1:#F5F3FF;--bg2:#EDE9FE;--card:#FFFFFF;--ink:#2E1065;--ink2:#4C1D95;--mut:#7C6FA6;--line:#E4DEFA;
+  --head1:#4C1D95;--head2:#6D28D9;--acc1:#7C3AED;--acc2:#A78BFA;--gold:#F0ABFC;--thfg:#F5F3FF;--zebra:#FAF9FF;--hover:#F3EEFF;--ov:#EDE4FF;
+  --r:22px;--sh:0 1px 2px rgba(76,29,149,.06),0 12px 30px rgba(109,40,217,.10);--font:"Segoe UI",Tahoma,Arial,sans-serif;
+  --bgimg:radial-gradient(1000px 500px at 100% -10%,#ddd3ff 0,transparent 60%),#F5F3FF;
+}
+[data-theme="navy"]{
+  --bg1:#EEF4FA;--bg2:#EEF4FA;--card:#FFFFFF;--ink:#0B1B33;--ink2:#26405F;--mut:#5B6F88;--line:#D6E2EF;
+  --head1:#0A2540;--head2:#133C66;--acc1:#1D6FB8;--acc2:#3FA9F5;--gold:#F5B942;--thfg:#DCEBFA;--zebra:#F7FAFD;--hover:#EAF4FD;--ov:#D7EBFB;
+  --r:14px;--sh:0 2px 12px rgba(10,37,64,.08);--font:"Segoe UI",Tahoma,Arial,sans-serif;
+  --bgimg:radial-gradient(900px 400px at 0 -10%,#d6e8fb 0,transparent 60%),#EEF4FA;
+}
+[data-theme="minimal"]{
+  --bg1:#FFFFFF;--bg2:#FFFFFF;--card:#FFFFFF;--ink:#111111;--ink2:#333333;--mut:#777777;--line:#E5E5E5;
+  --head1:#111111;--head2:#2B2B2B;--acc1:#111111;--acc2:#444444;--gold:#111111;--thfg:#FFFFFF;--zebra:#FAFAFA;--hover:#F2F2F2;--ov:#E6E6E6;
+  --r:4px;--sh:none;--font:"Segoe UI",Tahoma,Arial,sans-serif;
+  --bgimg:#FFFFFF;
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink);font-size:14px;
-  background:radial-gradient(1200px 500px at 90% -10%,#d7f3ee 0,transparent 60%),radial-gradient(900px 500px at -10% 10%,#e0eaff 0,transparent 55%),var(--bg);
-  min-height:100vh}
-header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:12px 18px;
-  background:linear-gradient(120deg,var(--deep),var(--deep2));color:#fff;box-shadow:0 6px 20px rgba(11,59,69,.25)}
+body{margin:0;font-family:var(--font);color:var(--ink);font-size:14px;background:var(--bgimg);min-height:100vh;transition:background .3s,color .3s}
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:12px 18px;flex-wrap:wrap;
+  background:linear-gradient(120deg,var(--head1),var(--head2));color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.18)}
 .brand{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:20px;
-  background:linear-gradient(135deg,var(--teal2),var(--gold));color:#fff;box-shadow:0 4px 12px rgba(20,184,166,.45)}
+  background:linear-gradient(135deg,var(--acc2),var(--gold));color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.25)}
 header h1{font-size:19px;margin:0;flex:1;font-weight:800;letter-spacing:.2px}
-.chip{background:rgba(255,255,255,.14);padding:5px 12px;border-radius:999px;font-size:12px;backdrop-filter:blur(6px);white-space:nowrap}
+.chip{background:rgba(255,255,255,.14);color:#fff;padding:6px 12px;border-radius:999px;font-size:12px;backdrop-filter:blur(6px);white-space:nowrap;font-family:inherit;border:1px solid rgba(255,255,255,.2)}
+button.chip{cursor:pointer}
 nav{position:sticky;top:64px;z-index:19;display:flex;gap:6px;padding:10px 14px;overflow-x:auto;scrollbar-width:none;
-  background:rgba(255,255,255,.72);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  background:color-mix(in srgb,var(--card) 80%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 nav::-webkit-scrollbar{display:none}
-nav button{flex:0 0 auto;background:#fff;color:var(--ink2);border:1px solid var(--line);padding:8px 14px;border-radius:999px;cursor:pointer;
-  font:inherit;font-weight:600;transition:all .2s}
-nav button:hover{border-color:var(--teal2);color:var(--teal)}
-nav button.on{background:linear-gradient(120deg,var(--teal),var(--teal2));color:#fff;border-color:transparent;box-shadow:0 6px 16px rgba(13,148,136,.35)}
+nav button{flex:0 0 auto;background:var(--card);color:var(--ink2);border:1px solid var(--line);padding:8px 14px;border-radius:999px;cursor:pointer;font:inherit;font-weight:600;transition:all .2s}
+nav button:hover{border-color:var(--acc2);color:var(--acc1)}
+nav button.on{background:linear-gradient(120deg,var(--acc1),var(--acc2));color:#fff;border-color:transparent;box-shadow:0 6px 16px rgba(0,0,0,.18)}
 main{padding:18px;max-width:1280px;margin:auto;animation:fade .35s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.card{background:var(--card);border:1px solid #EEF2F7;border-radius:var(--r);padding:20px;margin-bottom:16px;box-shadow:var(--sh)}
-.card h2{margin:0 0 12px;font-size:18px;font-weight:800;color:var(--deep);display:flex;align-items:center;gap:8px}
-.card h2::before{content:"";width:6px;height:18px;border-radius:4px;background:linear-gradient(var(--teal2),var(--gold))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:16px;box-shadow:var(--sh)}
+.card h2{margin:0 0 12px;font-size:18px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:8px}
+.card h2::before{content:"";width:6px;height:18px;border-radius:4px;background:linear-gradient(var(--acc2),var(--gold))}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:10px}
 label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:5px;font-weight:600}
-input,select,textarea{padding:9px 11px;border:1px solid #D5DEE8;border-radius:12px;font:inherit;font-size:14px;min-width:130px;background:#fff;color:var(--ink);
-  transition:border .2s, box-shadow .2s;outline:none}
-input:focus,select:focus,textarea:focus{border-color:var(--teal2);box-shadow:0 0 0 4px rgba(20,184,166,.18)}
+input,select,textarea{padding:9px 11px;border:1px solid var(--line);border-radius:calc(var(--r)*.66);font:inherit;font-size:14px;min-width:130px;background:var(--card);color:var(--ink);transition:border .2s,box-shadow .2s;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--acc2);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc2) 22%,transparent)}
 textarea{min-width:260px;min-height:70px}
-input[type=checkbox]{min-width:auto;width:18px;height:18px;accent-color:var(--teal)}
-button.b{background:linear-gradient(120deg,var(--teal),var(--teal2));color:#fff;border:0;padding:10px 16px;border-radius:12px;cursor:pointer;font:inherit;
-  font-weight:700;box-shadow:0 6px 16px rgba(13,148,136,.28);transition:transform .15s, box-shadow .2s}
-button.b:hover{transform:translateY(-1px);box-shadow:0 10px 22px rgba(13,148,136,.34)}
+input[type=checkbox]{min-width:auto;width:18px;height:18px;accent-color:var(--acc1)}
+button.b{background:linear-gradient(120deg,var(--acc1),var(--acc2));color:#fff;border:0;padding:10px 16px;border-radius:calc(var(--r)*.66);cursor:pointer;font:inherit;font-weight:700;box-shadow:0 6px 16px color-mix(in srgb,var(--acc1) 28%,transparent);transition:transform .15s,box-shadow .2s}
+button.b:hover{transform:translateY(-1px)}
 button.b:active{transform:scale(.98)}
-button.b.g{background:#fff;color:var(--ink2);border:1px solid #D5DEE8;box-shadow:none}
-button.b.g:hover{border-color:var(--teal2);color:var(--teal)}
+button.b:disabled{opacity:.6;cursor:wait}
+button.b.g{background:var(--card);color:var(--ink2);border:1px solid var(--line);box-shadow:none}
+button.b.g:hover{border-color:var(--acc2);color:var(--acc1)}
 button.b.r{background:linear-gradient(120deg,#EF4444,#DC2626);box-shadow:0 6px 16px rgba(220,38,38,.25)}
-.wrap{overflow:auto;max-height:64vh;border-radius:14px;border:1px solid var(--line)}
-table{border-collapse:separate;border-spacing:0;width:100%;background:#fff}
-th{position:sticky;top:0;background:linear-gradient(120deg,var(--deep),var(--deep2));color:#E6FFFA;padding:10px 8px;font-weight:700;font-size:12.5px;z-index:1;white-space:nowrap}
-td{border-bottom:1px solid #F1F5F9;padding:9px 8px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{overflow:auto;max-height:64vh;border-radius:calc(var(--r)*.78);border:1px solid var(--line)}
+table{border-collapse:separate;border-spacing:0;width:100%;background:var(--card)}
+th{position:sticky;top:0;background:linear-gradient(120deg,var(--head1),var(--head2));color:var(--thfg);padding:10px 8px;font-weight:700;font-size:12.5px;z-index:1;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:9px 8px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
 tbody tr{transition:background .15s}
-tbody tr:nth-child(even) td{background:#FBFDFF}
-tbody tr:hover td{background:#F0FDFA}
-td:first-child,th:first-child{border-top-right-radius:0}
-.err{color:var(--bad);font-weight:700;margin:8px 0;background:#FEF2F2;padding:8px 12px;border-radius:10px}
-.ok{color:var(--ok);font-weight:700;margin:8px 0;background:#F0FDF4;padding:8px 12px;border-radius:10px}
-.tag{display:inline-block;padding:3px 10px;border-radius:999px;background:#E6FFFA;color:#0F766E;font-size:12px;font-weight:700}
+tbody tr:nth-child(even) td{background:var(--zebra)}
+tbody tr:hover td{background:var(--hover)}
+td.off{background:#FDE68A;color:#92400E;font-weight:800}
+td.ov{background:var(--ov);font-weight:800;color:var(--ink)}
+#sBody.edit td{cursor:pointer}
+#sBody.edit td:hover{outline:2px solid var(--acc2);outline-offset:-2px}
+.err{color:#B91C1C;font-weight:700;margin:8px 0;background:#FEF2F2;padding:8px 12px;border-radius:10px}
+.ok{color:#15803D;font-weight:700;margin:8px 0;background:#F0FDF4;padding:8px 12px;border-radius:10px}
+.tag{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--hover);color:var(--acc1);font-size:12px;font-weight:700}
 .muted{color:var(--mut);font-size:12px;line-height:1.6}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
 .hide{display:none!important}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.theme-card{border:2px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;background:var(--card);color:var(--ink);text-align:center;font:inherit;font-weight:700}
+.theme-card.on{border-color:var(--acc1);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc1) 25%,transparent)}
+.sw{height:38px;border-radius:9px;display:flex;overflow:hidden;margin-bottom:8px}
+.sw i{flex:1}
 #login{max-width:400px;margin:70px auto;position:relative;overflow:hidden}
-#login::before{content:"";position:absolute;inset:-40% -30% auto auto;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(20,184,166,.25),transparent 70%)}
 #login h2{font-size:20px}
-dialog{border:0;border-radius:24px;padding:22px;max-width:620px;width:92%;box-shadow:0 30px 80px rgba(2,6,23,.35)}
+dialog{border:0;border-radius:calc(var(--r)*1.3);padding:22px;max-width:640px;width:92%;background:var(--card);color:var(--ink);box-shadow:0 30px 80px rgba(2,6,23,.35)}
 dialog::backdrop{background:rgba(2,6,23,.45);backdrop-filter:blur(3px)}
 #syncBadge{border:1px solid rgba(255,255,255,.2)}
-td.off{background:#FDE68A;color:#92400E;font-weight:800}
-td.ov{background:#CCFBF1;font-weight:800;color:#0B3B45}
-#sBody td{cursor:default}
-#sBody.edit td{cursor:pointer}
-#sBody.edit td:hover{outline:2px solid var(--teal2);outline-offset:-2px}
 @media (max-width:760px){
   header{padding:10px 12px}
   header h1{font-size:16px}
   nav{top:56px;padding:8px}
   main{padding:10px}
-  .card{padding:14px;border-radius:16px}
+  .card{padding:14px}
   .card h2{font-size:16px}
   .row{gap:8px}
   .row>label{flex:1 1 44%;min-width:0}
@@ -100,11 +142,11 @@ td.ov{background:#CCFBF1;font-weight:800;color:#0B3B45}
   dialog{width:94%;max-height:90vh;overflow:auto;padding:14px}
   dialog .row>label{flex:1 1 100%}
 }
-@media print{header,nav,.noprint{display:none!important}body{background:#fff}.card{border:0;box-shadow:none}.wrap{max-height:none;overflow:visible;border:0}th{background:#0B3B45!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{header,nav,.noprint{display:none!important}body{background:#fff}.card{border:0;box-shadow:none}.wrap{max-height:none;overflow:visible;border:0}}
 </style>
 </head>
 <body>
-<header><span class="brand">س</span><h1 id="title">سابليكو</h1><span id="who" class="muted" style="color:#cfe8d5"></span><span id="syncBadge" onclick="syncClick()" style="font-size:12px;background:rgba(255,255,255,.15);padding:4px 8px;border-radius:10px;cursor:pointer;white-space:nowrap">…</span><button class="b g noprint" onclick="logout()" id="outBtn" style="display:none">خروج</button></header>
+<header><span class="brand">س</span><h1 id="title">سابليكو</h1><span id="who" class="muted" style="color:#cfe8d5"></span><button id="radioBtn" class="chip" onclick="radioToggle()" title="إذاعة القرآن">📻</button><button id="syncNow" class="chip" onclick="manualSync()" title="مزامنة فورية">🔄 مزامنة</button><span id="syncBadge" onclick="syncClick()" style="font-size:12px;background:rgba(255,255,255,.15);padding:4px 8px;border-radius:10px;cursor:pointer;white-space:nowrap">…</span><button class="b g noprint" onclick="logout()" id="outBtn" style="display:none">خروج</button></header>
 <nav id="nav" class="hide noprint"></nav>
 <main>
   <div id="login" class="card hide">
@@ -181,6 +223,7 @@ function monthRange(){ const d=new Date(); const sd=SET.payrollStartDay||21; let
 let setupMode = false;
 function showLogin(){ $('#app').classList.add('hide'); $('#nav').classList.add('hide'); $('#outBtn').style.display='none'; $('#login').classList.remove('hide'); $('#who').textContent=''; }
 async function init(){
+  applyTheme(document.documentElement.dataset.theme || 'teal');
   await Off.load();
   Off.start();
   const st = await api('GET','/api/status');
@@ -212,6 +255,7 @@ async function startApp(b){
   go('attendance');
 }
 function go(t){
+  curTab = t;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
   ({attendance:viewAtt, employees:viewEmp, reports:viewReports, payroll:viewPayroll, tips:viewTips, schedule:viewSchedule, evals:viewEvals, settings:viewSettings, admin:viewAdmin})[t]();
 }
@@ -306,12 +350,12 @@ function drawSchedule(m){
   const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
   const g = cv.getContext('2d'); g.scale(S, S);
   const font = (w, px) => `${w} ${px}px "Segoe UI", Tahoma, Arial, sans-serif`;
-  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#0D9488'; g.fillRect(0, 0, W, topH);
+  g.fillStyle = cssv('--card'); g.fillRect(0, 0, W, H);
+  g.fillStyle = cssv('--acc1'); g.fillRect(0, 0, W, topH);
   g.fillStyle = '#FFFFFF'; g.font = font(800, 22); g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(m.title, W / 2, topH / 2);
-  g.fillStyle = '#E6FFFA'; g.fillRect(0, topH, W, subH);
-  g.fillStyle = '#0B3B45'; g.font = font(700, 14); g.fillText(m.sub, W / 2, topH + subH / 2);
+  g.fillStyle = cssv('--hover'); g.fillRect(0, topH, W, subH);
+  g.fillStyle = cssv('--head1'); g.font = font(700, 14); g.fillText(m.sub, W / 2, topH + subH / 2);
 
   // أعمدة من اليمين لليسار: الاسم، الوظيفة، ثم لكل يوم حضور وانصراف
   const cols = []; let x = W;
@@ -322,32 +366,32 @@ function drawSchedule(m){
   const yH = topH + subH, yS = yH + hdrH, yB = yS + sub2H;
   const cell = (cx, cy, cw, ch, fill, text, opt = {}) => {
     g.fillStyle = fill; g.fillRect(cx, cy, cw, ch);
-    g.strokeStyle = '#D9E2EC'; g.lineWidth = 0.6; g.strokeRect(cx, cy, cw, ch);
-    g.fillStyle = opt.color || '#0F172A'; g.font = font(opt.weight || 600, opt.size || 13);
+    g.strokeStyle = cssv('--line'); g.lineWidth = 0.6; g.strokeRect(cx, cy, cw, ch);
+    g.fillStyle = opt.color || cssv('--ink'); g.font = font(opt.weight || 600, opt.size || 13);
     g.textAlign = opt.align || 'center'; g.textBaseline = 'middle';
     const tx = opt.align === 'right' ? cx + cw - 10 : cx + cw / 2;
     g.fillText(text, tx, cy + ch / 2);
   };
   // ترويسة
-  cell(cName.x, yH, cName.w, hdrH + sub2H, '#0B3B45', 'الاسم', { color: '#E6FFFA', weight: 700, size: 13, align: 'right' });
-  cell(cJob.x, yH, cJob.w, hdrH + sub2H, '#0B3B45', 'الوظيفة', { color: '#E6FFFA', weight: 700, size: 13, align: 'right' });
+  cell(cName.x, yH, cName.w, hdrH + sub2H, cssv('--head1'), 'الاسم', { color: cssv('--hover'), weight: 700, size: 13, align: 'right' });
+  cell(cJob.x, yH, cJob.w, hdrH + sub2H, cssv('--head1'), 'الوظيفة', { color: cssv('--hover'), weight: 700, size: 13, align: 'right' });
   m.days.forEach((d, i) => {
     const [a, b] = dayCols[i];
     const x0 = Math.min(a.x, b.x), wd = a.w + b.w;
-    cell(x0, yH, wd, hdrH, '#0B3B45', `${d.name}   ${d.date.slice(8)}/${d.date.slice(5, 7)}`, { color: '#FFFFFF', weight: 800, size: 13 });
-    cell(a.x, yS, a.w, sub2H, '#105764', 'حضور', { color: '#CCFBF1', weight: 700, size: 12 });
-    cell(b.x, yS, b.w, sub2H, '#105764', 'انصراف', { color: '#CCFBF1', weight: 700, size: 12 });
+    cell(x0, yH, wd, hdrH, cssv('--head1'), `${d.name}   ${d.date.slice(8)}/${d.date.slice(5, 7)}`, { color: '#FFFFFF', weight: 800, size: 13 });
+    cell(a.x, yS, a.w, sub2H, cssv('--head2'), 'حضور', { color: cssv('--ov'), weight: 700, size: 12 });
+    cell(b.x, yS, b.w, sub2H, cssv('--head2'), 'انصراف', { color: cssv('--ov'), weight: 700, size: 12 });
   });
   // الصفوف
   m.rows.forEach((r, ri) => {
-    const y = yB + ri * rowH, band = ri % 2 ? '#F8FAFC' : '#FFFFFF';
+    const y = yB + ri * rowH, band = ri % 2 ? cssv('--zebra') : cssv('--card');
     cell(cName.x, y, cName.w, rowH, band, r.name, { align: 'right', weight: 700 });
     cell(cJob.x, y, cJob.w, rowH, band, r.job, { align: 'right', color: '#334155', weight: 500, size: 12 });
     r.cells.forEach((c, i) => {
       const [a, b] = dayCols[i];
       if (c.off) { const x0 = Math.min(a.x, b.x); cell(x0, y, a.w + b.w, rowH, '#FDE68A', 'إجازة', { color: '#92400E', weight: 800 }); }
       else {
-        const f = c.over ? '#CCFBF1' : band, col = c.over ? '#0B3B45' : '#0F172A', wt = c.over ? 800 : 600;
+        const f = c.over ? cssv('--ov') : band, col = c.over ? cssv('--head1') : cssv('--ink'), wt = c.over ? 800 : 600;
         cell(a.x, y, a.w, rowH, f, t12(c.in), { color: col, weight: wt });
         cell(b.x, y, b.w, rowH, f, t12(c.out), { color: col, weight: wt });
       }
@@ -409,6 +453,160 @@ function printSchedule(){
   w.document.close();
 }
 
+
+// ---------------------------------------------------------------- الثيمات
+const THEMES = [
+  {id:'teal', name:'تيل عصري', c:['#0B3B45','#0D9488','#F59E0B','#FFFFFF']},
+  {id:'emerald', name:'زمردي كلاسيكي', c:['#0B3D2E','#12795A','#C9A227','#FFFDF7']},
+  {id:'night', name:'ليلي داكن', c:['#16406E','#38BDF8','#FBBF24','#111A2E']},
+  {id:'luxury', name:'ذهبي فاخر', c:['#050505','#C9A227','#E8C872','#17150F']},
+  {id:'sand', name:'صحراوي دافئ', c:['#7C4A1E','#C2782E','#D9A441','#FFFBF3']},
+  {id:'violet', name:'بنفسجي ناعم', c:['#4C1D95','#7C3AED','#F0ABFC','#FFFFFF']},
+  {id:'navy', name:'بحري هادي', c:['#0A2540','#1D6FB8','#F5B942','#FFFFFF']},
+  {id:'minimal', name:'أبيض مينيمال', c:['#111111','#444444','#111111','#FFFFFF']}
+];
+function applyTheme(id){ document.documentElement.dataset.theme = id; try{ localStorage.setItem('pay-theme', id); }catch(e){} }
+function themeCard(){
+  const cur = document.documentElement.dataset.theme || 'teal';
+  return `<div class="card"><h2>الثيم والتصميم</h2><div class="muted" style="margin-bottom:10px">اختاري الشكل اللي يعجبك. الاختيار بيتطبق على الموبايل والكمبيوتر كل واحد على حدة.</div>
+   <div class="themes">${THEMES.map(t => `<button class="theme-card ${t.id===cur?'on':''}" onclick="applyTheme('${t.id}');viewSettings()">
+     <div class="sw">${t.c.map(c=>`<i style="background:${c}"></i>`).join('')}</div>${t.name}</button>`).join('')}</div></div>`;
+}
+function cssv(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+// ---------------------------------------------------------------- الإذاعة
+let radioA = null;
+function setRadioBtn(on){ const b = document.getElementById('radioBtn'); if (b) b.style.background = on ? 'linear-gradient(120deg,#16A34A,#22C55E)' : ''; }
+function radioToggle(){
+  const url = (SET && SET.radioUrl) || '';
+  if (!url) { alert('أدخلي رابط بث الإذاعة في الإعدادات أولاً'); return; }
+  if (!radioA) { radioA = new Audio(); radioA.preload = 'none'; radioA.onended = radioA.onerror = () => setRadioBtn(false); }
+  if (radioA.paused) {
+    if (!radioA.src || radioA.src !== url) radioA.src = url;
+    radioA.play().then(() => setRadioBtn(true)).catch(e => { setRadioBtn(false); alert('تعذر تشغيل الإذاعة: ' + e.message); });
+  } else { radioA.pause(); setRadioBtn(false); }
+}
+function radioCard(){
+  return `<div class="card"><h2>إذاعة القرآن الكريم</h2>
+    <div class="muted">البث بيتشغّل من الكمبيوتر أو الموبايل، من زرار 📻 في أعلى الصفحة. الرابط بيتحدد من حقل «رابط إذاعة القرآن» تحت.</div>
+    <div class="row" style="margin-top:10px"><button class="b" onclick="radioToggle()">▶ / ⏸ تشغيل الإذاعة</button></div></div>`;
+}
+
+// ---------------------------------------------------------------- المزامنة اليدوية
+let curTab = 'attendance';
+async function manualSync(){
+  const b = document.getElementById('syncNow'); if (b) { b.disabled = true; b.textContent = '⏳ مزامنة…'; }
+  try {
+    await Off.syncNow();
+    const st = Off.status();
+    if (st.needLogin) alert('انتهت جلسة الاتصال. سجّلي خروج ودخول وانتي متصلة.');
+    else if (!st.online) alert('مفيش اتصال بالكمبيوتر دلوقتي. التغييرات محفوظة عندك وهتتزامن لما يتوصل.');
+    else go(curTab);
+  } catch (e) { alert(e.message); }
+  finally { if (b) { b.disabled = false; b.textContent = '🔄 مزامنة'; } }
+}
+
+// ---------------------------------------------------------------- الحضور: آخر تسجيل + تسجيل من صورة
+async function showLastAtt(){
+  const id = $('#aEmp') ? $('#aEmp').value : ''; const el = $('#aLast'); if (!el) return;
+  if (!id) { el.textContent = ''; return; }
+  try {
+    const info = await api('GET', '/api/employee-info/' + encodeURIComponent(id));
+    el.textContent = info && info.lastDate ? `آخر تسجيل حضور لهذا الموظف: ${info.lastDate}` : 'لا يوجد تسجيل حضور لهذا الموظف بعد';
+  } catch (e) { el.textContent = ''; }
+}
+function loadTess(){
+  if (window.Tesseract) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+    sc.onload = res; sc.onerror = () => rej(new Error('لا يمكن تحميل مكتبة القراءة، تأكدي من الإنترنت'));
+    document.head.appendChild(sc);
+  });
+}
+async function camFile(inp){
+  const f = inp.files[0]; inp.value = ''; if (!f) return;
+  const prev = URL.createObjectURL(f);
+  dlg.showModal();
+  $('#dlgBody').innerHTML = `<h2>قراءة الصورة</h2><img src="${prev}" style="max-width:100%;max-height:260px;border-radius:12px;display:block;margin:6px auto"><div id="ocrMsg" class="muted" style="margin-top:8px;text-align:center">جاري قراءة الصورة… ممكن ياخد دقيقة أول مرة</div>`;
+  let text = '';
+  try { await loadTess(); const r = await Tesseract.recognize(f, 'ara+eng'); text = (r.data && r.data.text) || ''; }
+  catch (e) { $('#ocrMsg').textContent = 'تعذر قراءة الصورة تلقائياً. اكتبي البيانات يدوياً في الخطوة الجاية.'; }
+  showAttReview(parseAttText(text));
+}
+function parseAttText(text){
+  const AR = '٠١٢٣٤٥٦٧٨٩';
+  const t = (text || '').replace(/[٠-٩]/g, d => String(AR.indexOf(d))).replace(/[\u200e\u200f]/g, '');
+  let date = '';
+  let m = t.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+  if (m) date = `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  else { m = t.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); if (m) date = `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; }
+  const times = []; const re = /(\d{1,2})\s*[:.]\s*(\d{2})\s*(ص|م|AM|PM|am|pm)?/g; let x;
+  while ((x = re.exec(t))) {
+    let h = +x[1], mi = +x[2]; const ap = (x[3] || '').toLowerCase();
+    if (h > 23 || mi > 59) continue;
+    if ((ap === 'م' || ap === 'pm') && h < 12) h += 12;
+    if ((ap === 'ص' || ap === 'am') && h === 12) h = 0;
+    times.push(String(h).padStart(2,'0') + ':' + String(mi).padStart(2,'0'));
+  }
+  const notes = t.split(/\n/).map(l => l.trim()).filter(l => /ملاحظ|سبب|تأخير|تاخير/.test(l)).join(' - ').slice(0, 200);
+  return { date, in: times[0] || '', out: times[1] || '', notes };
+}
+function showAttReview(g){
+  dlg.showModal();
+  $('#dlgBody').innerHTML = `<h2>مراجعة قبل التسجيل</h2>
+   <div class="muted" style="margin-bottom:8px">اتقرت من الصورة، راجعي كل حاجة وصححي اللي غلط قبل التأكيد.</div>
+   <div class="grid">
+     <label>الموظف<select id="rvEmp">${empOpts($('#aEmp') ? $('#aEmp').value : '')}</select></label>
+     <label>التاريخ<input type="date" id="rvDate" value="${g.date || new Date().toISOString().slice(0,10)}"></label>
+     <label>الحضور<input type="time" id="rvIn" value="${g.in}"></label>
+     <label>الانصراف<input type="time" id="rvOut" value="${g.out}"></label>
+     <label>الحالة<select id="rvLeave">${opt(['','إجازة أسبوعية','من رصيد الإجازات','إجازة مرضي','إجازة عارضة','عطلة رسمية','إجازة بديلة'],'')}</select></label>
+     <label><span><input type="checkbox" id="rvNext"> انصراف ثاني يوم</span></label>
+     <label style="grid-column:1/-1">ملاحظات<input id="rvNotes" value="${esc(g.notes)}" style="width:100%"></label>
+   </div><div id="msg"></div>
+   <div class="row" style="margin-top:12px"><button class="b" onclick="rvConfirm()">تأكيد وتسجيل</button><button class="b g" onclick="dlg.close()">إلغاء</button></div>`;
+}
+async function rvConfirm(){
+  const b = { empId: $('#rvEmp').value, date: $('#rvDate').value, in: $('#rvIn').value, out: $('#rvOut').value, baseHours: 9,
+    leaveType: $('#rvLeave').value, absPerm: false, absUnperm: false, nextDay: $('#rvNext').checked, notes: $('#rvNotes').value };
+  try { const r = await api('POST', '/api/attendance', b); dlg.close(); alert(r.warning || 'تم التسجيل في الحضور'); viewAtt(); }
+  catch (e) { $('#dlgBody').querySelector('#msg').textContent = e.message; }
+}
+
+// ---------------------------------------------------------------- حذف الموظف
+async function empDelete(id, name){
+  if (!confirm(`حذف الموظف ${name}؟`)) return;
+  try { await api('DELETE', `/api/employees/${encodeURIComponent(id)}`); }
+  catch (e) {
+    if (e.status !== 409) { alert(e.message); return; }
+    const typed = prompt(`${e.message}\n\nلو متأكدة، اكتبي اسم الموظف بالظبط (${name}) لحذفه مع سجلاته:`);
+    if (typed === null) return;
+    if (typed.trim() !== name.trim()) { alert('الاسم مش مطابق، اتلغى الحذف'); return; }
+    try { await api('DELETE', `/api/employees/${encodeURIComponent(id)}?force=true`); }
+    catch (e2) { alert(e2.message); return; }
+  }
+  await loadEmps(); viewEmp();
+}
+
+// ---------------------------------------------------------------- الجدول: إزالة وإدارة الموظفين
+async function schedHide(id, name){
+  if (!confirm(`إزالة ${name} من الجدول الأسبوعي؟\n(الموظف نفسه بيفضل موجود، وتقدري ترجعيه من إدارة الجدول)`)) return;
+  try { await api('PUT','/api/schedule/visibility', {empId:id, show:false}); viewSchedule(); } catch (e) { alert(e.message); }
+}
+function schedManage(){
+  dlg.showModal();
+  $('#dlgBody').innerHTML = `<h2>إدارة الجدول الأسبوعي</h2>
+    <div class="muted" style="margin-bottom:8px">علّمي الموظفين اللي عايزينهم يظهروا في الجدول. التغيير بيتحفظ فوراً.</div>
+    <div class="wrap" style="max-height:55vh"><table><thead><tr><th>يظهر</th><th>الكود</th><th>الاسم</th><th>الوظيفة</th></tr></thead><tbody>
+    ${EMPS.map(e => `<tr><td><input type="checkbox" ${e.inSchedule!==false?'checked':''} onchange="schedVis('${esc(e.id)}',this.checked)"></td><td>${esc(e.id)}</td><td>${esc(e.name)}</td><td>${esc(e.job)}</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+async function schedVis(id, show){
+  try { await api('PUT','/api/schedule/visibility', {empId:id, show}); const e = EMPS.find(x => x.id === id); if (e) e.inSchedule = show; }
+  catch (e) { alert(e.message); }
+}
+
 // ---------------------------------------------------------------- الحضور
 let attFilter = {emp:'', from:'', to:''};
 async function viewAtt(){
@@ -420,7 +618,7 @@ async function viewAtt(){
   <div class="card">
     <h2>تسجيل الحضور والانصراف</h2>
     <div class="row">
-      <label>الموظف<select id="aEmp">${empOpts('')}</select></label>
+      <label>الموظف<select id="aEmp" onchange="showLastAtt()">${empOpts('')}</select></label>
       <label>التاريخ<input type="date" id="aDate" value="${new Date().toISOString().slice(0,10)}"></label>
       <label>الحضور<input type="time" id="aIn"></label>
       <label>الانصراف<input type="time" id="aOut"></label>
@@ -430,7 +628,8 @@ async function viewAtt(){
       <label class="muted"><span><input type="checkbox" id="aUnperm" style="min-width:auto"> غياب بدون إذن (يومين)</span></label>
       <label class="muted"><span><input type="checkbox" id="aNext" style="min-width:auto"> انصراف ثاني يوم</span></label>
     </div>
-    <div class="row"><label style="flex:1">ملاحظات<input id="aNotes" style="width:100%"></label><button class="b" onclick="saveAtt()">تسجيل</button></div>
+    <div id="aLast" class="muted" style="margin:-2px 0 8px"></div>
+    <div class="row"><label style="flex:1">ملاحظات<input id="aNotes" style="width:100%"></label><button class="b" onclick="saveAtt()">تسجيل</button><button class="b g" onclick="document.getElementById('camIn').click()">📷 تسجيل من صورة</button><input type="file" id="camIn" accept="image/*" capture="environment" class="hide" onchange="camFile(this)"></div>
     <div id="msg"></div>
   </div>
   <div class="card">
@@ -452,6 +651,7 @@ async function viewAtt(){
     </tr>`).join('') || '<tr><td colspan="11">لا توجد سجلات في هذه الفترة</td></tr>'}
     </tbody></table></div>
   </div>`;
+  showLastAtt();
   const hd = HOL.find(h=>h.date===$('#aDate').value); 
   $('#aDate').onchange = async e => { const h = await api('GET','/api/holiday?date='+e.target.value); if(h.name) $('#aLeave').value='عطلة رسمية'; };
 }
@@ -514,7 +714,7 @@ async function viewEmp(){
       <td>${fmt(e.annualLeave,1)}</td><td>${fmt(e.compBalance,1)}</td><td>${fmt(e.carryBalance,1)}</td>
       ${canSal?`<td>${fmt(e.basicSalary,0)}</td><td>${fmt(e.allowances,0)}</td>`:''}
       <td>${e.active?'نشط':'موقوف'}</td>
-      <td class="noprint">${can('employees.write')?`<button class="b g" onclick='editEmp(${JSON.stringify(e).replace(/'/g,"&#39;")})'>تعديل</button>`:''}</td>
+      <td class="noprint">${can('employees.write')?`<button class="b g" onclick='editEmp(${JSON.stringify(e).replace(/'/g,"&#39;")})'>تعديل</button>`:''} ${ME.role==='admin'?`<button class="b r" onclick="empDelete('${esc(e.id)}','${esc(e.name)}')">حذف</button>`:''}</td>
     </tr>`).join('')}
     </tbody></table></div>
   </div>`;
@@ -713,6 +913,7 @@ async function viewSchedule(){
       <button class="b g" onclick="schedImage('jpg')">🖼 حفظ JPG</button>
       <button class="b g" onclick="schedImage('pdf')">📄 حفظ PDF</button>
       <button class="b g" onclick="printSchedule()">🖨 طباعة</button>
+      ${can('schedule.write')?'<button class="b g" onclick="schedManage()">⚙ إدارة الموظفين في الجدول</button>':''}
     </div>
     ${can('schedule.write')?'<div class="muted">اضغطي على أي يوم لتعديل الحضور والانصراف أو الإجازة لهذا اليوم بس. الخانات المعدّلة بتتميز بلون مختلف.</div>':''}
     <div id="sBody" class="${can('schedule.write')?'edit':''}"></div></div>`;
@@ -725,7 +926,7 @@ function schedTableHtml(r, interactive){
   return `<div class="wrap" style="margin-top:10px"><table><thead>
     <tr><th rowspan="2">الاسم</th><th rowspan="2">الوظيفة</th>${r.days.map(d=>`<th colspan="2">${d.name}<br><span style="font-weight:400;opacity:.85">${d.date.slice(8)}/${d.date.slice(5,7)}</span></th>`).join('')}</tr>
     <tr>${r.days.map(()=>`<th>حضور</th><th>انصراف</th>`).join('')}</tr></thead><tbody>
-    ${r.rows.map(x=>`<tr><td style="text-align:right;font-weight:700">${esc(x.name)}</td><td style="text-align:right">${esc(x.job)}</td>
+    ${r.rows.map(x=>`<tr><td style="text-align:right;font-weight:700">${esc(x.name)}${interactive&&can('schedule.write')?` <button class="b g" style="padding:1px 7px;font-size:11px;margin-right:4px" onclick="event.stopPropagation();schedHide('${esc(x.id)}','${esc(x.name)}')" title="إزالة من الجدول">✕</button>`:''}</td><td style="text-align:right">${esc(x.job)}</td>
       ${x.cells.map(c => c.off
         ? `<td colspan="2" class="off"${att(c,x.id,c.date)}>إجازة</td>`
         : `<td class="${c.over?'ov':''}"${att(c,x.id,c.date)}>${t12(c.in)}</td><td class="${c.over?'ov':''}"${att(c,x.id,c.date)}>${t12(c.out)}</td>`).join('')}
@@ -836,6 +1037,7 @@ async function viewSettings(){
     ${(ME.role==='admin')?`<div class="row"><button class="b g" onclick="backupNow()">نسخة احتياطية الآن</button><button class="b g" onclick="listBackups()">النسخ المحفوظة</button>
     <label>استيراد من ملف JSON<input type="file" id="impFile" accept=".json"></label><button class="b g" onclick="importFile()">استيراد</button></div><div id="bkBody"></div>`:'<div class="muted">للمدير فقط</div>'}
   </div>`;
+  $('#app').insertAdjacentHTML('afterbegin', themeCard() + radioCard());
 }
 async function saveSettings(){
   const b = {...SET, companyName:$('#sCo').value, payrollStartDay:Number($('#sStart').value), daysInMonth:Number($('#sDays').value),
