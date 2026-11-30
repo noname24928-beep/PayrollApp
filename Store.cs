@@ -70,6 +70,7 @@ public class Store
             Save();
             var name = $"backup-{DateTime.Now:yyyyMMdd-HHmmss}{(reason == "" ? "" : "-" + reason)}.json";
             File.Copy(File_, Path.Combine(BackupDir, name), true);
+            try { if (!string.IsNullOrWhiteSpace(Data.Settings.BackupFolder) && Directory.Exists(Data.Settings.BackupFolder)) File.Copy(File_, Path.Combine(Data.Settings.BackupFolder, name), true); } catch { }
             var files = new DirectoryInfo(BackupDir).GetFiles("backup-*.json").OrderByDescending(f => f.CreationTimeUtc).ToList();
             foreach (var f in files.Skip(Math.Max(5, Data.Settings.BackupKeep))) { try { f.Delete(); } catch { } }
             return name;
@@ -167,6 +168,14 @@ public static class Auth
         ["entry"] = new[] { "view", "attendance.write", "employees.write" },
         ["viewer"] = new[] { "view" }
     };
+
+    public static bool CanU(User u, string perm)
+    {
+        if (u == null) return false;
+        if (u.Role == "admin") return true;
+        if (u.Perms != null && u.Perms.Count > 0) return u.Perms.Contains(perm);
+        return Can(u.Role, perm);
+    }
 
     public static bool Can(string role, string perm) =>
         Roles.TryGetValue(role ?? "", out var p) && (p.Contains("*") || p.Contains(perm));

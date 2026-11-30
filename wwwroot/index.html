@@ -86,6 +86,7 @@ label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:5px
 input,select,textarea{padding:9px 11px;border:1px solid var(--line);border-radius:calc(var(--r)*.66);font:inherit;font-size:14px;min-width:130px;background:var(--card);color:var(--ink);transition:border .2s,box-shadow .2s;outline:none}
 input:focus,select:focus,textarea:focus{border-color:var(--acc2);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc2) 22%,transparent)}
 textarea{min-width:260px;min-height:70px}
+input:not([type]),input[type=text],textarea{direction:rtl;text-align:right}
 input[type=checkbox]{min-width:auto;width:18px;height:18px;accent-color:var(--acc1)}
 button.b{background:linear-gradient(120deg,var(--acc1),var(--acc2));color:#fff;border:0;padding:10px 16px;border-radius:calc(var(--r)*.66);cursor:pointer;font:inherit;font-weight:700;box-shadow:0 6px 16px color-mix(in srgb,var(--acc1) 28%,transparent);transition:transform .15s,box-shadow .2s}
 button.b:hover{transform:translateY(-1px)}
@@ -146,7 +147,7 @@ dialog::backdrop{background:rgba(2,6,23,.45);backdrop-filter:blur(3px)}
 </style>
 </head>
 <body>
-<header><span class="brand">س</span><h1 id="title">سابليكو</h1><span id="who" class="muted" style="color:#cfe8d5"></span><button id="radioBtn" class="chip" onclick="radioToggle()" title="إذاعة القرآن">📻</button><button id="syncNow" class="chip" onclick="manualSync()" title="مزامنة فورية">🔄 مزامنة</button><span id="syncBadge" onclick="syncClick()" style="font-size:12px;background:rgba(255,255,255,.15);padding:4px 8px;border-radius:10px;cursor:pointer;white-space:nowrap">…</span><button class="b g noprint" onclick="logout()" id="outBtn" style="display:none">خروج</button></header>
+<header><span class="brand">س</span><h1 id="title">سابليكو</h1><select id="branchSel" class="chip" style="color:#0F172A;background:#fff;display:none" onchange="setBranch(this.value)"></select><span id="who" class="muted" style="color:#cfe8d5"></span><button id="radioBtn" class="chip" onclick="radioToggle()" title="إذاعة القرآن">📻</button><button id="syncNow" class="chip" onclick="manualSync()" title="مزامنة فورية">🔄 مزامنة</button><span id="syncBadge" onclick="syncClick()" style="font-size:12px;background:rgba(255,255,255,.15);padding:4px 8px;border-radius:10px;cursor:pointer;white-space:nowrap">…</span><button class="b g noprint" onclick="logout()" id="outBtn" style="display:none">خروج</button></header>
 <nav id="nav" class="hide noprint"></nav>
 <main>
   <div id="login" class="card hide">
@@ -170,6 +171,7 @@ let ME = null, SET = null, HOL = [], LEAVES = [];
 const TABS = [
   ['attendance','الحضور','attendance.write'],
   ['employees','الموظفون','view'],
+  ['leave','الأرصدة','view'],
   ['reports','التقارير','view'],
   ['payroll','المرتبات','salary'],
   ['tips','التبس','view'],
@@ -191,7 +193,7 @@ async function api(method, url, body, opts={}) {
 function syncClick(){
   const st = Off.status();
   if (st.needLogin) { alert('انتهت جلسة الاتصال بالكمبيوتر. سجّل خروج ودخول وأنت متصل بالشبكة/الإنترنت.'); return; }
-  if (st.conflicts) alert('فيه ' + st.conflicts + ' تغيير اترفض من الكمبيوتر (تعارض). راجع سجل العمليات على الكمبيوتر.');
+  if (st.conflicts && confirm(`فيه ${st.conflicts} تغيير اترفض في المزامنة. نعيد محاولتهم كتعديل على السجلات الموجودة؟`)) { Off.retryConflicts(); return; }
   Off.syncNow();
 }
 Off.onStatus(st => {
@@ -215,7 +217,7 @@ function download(blob, name){ const a=document.createElement('a'); a.href=URL.c
 async function exportUrl(url, name){ try { download(await api('GET', url, null, {blob:true}), name); } catch(e){ alert(e.message); } }
 let EMPS = [];
 async function loadEmps(){ EMPS = await api('GET','/api/employees'); return EMPS; }
-function empOpts(sel, all=false){ return (all?'<option value="">— الكل —</option>':'') + EMPS.map(e=>`<option value="${esc(e.id)}" ${e.id==sel?'selected':''}>${esc(e.id)} - ${esc(e.name)}</option>`).join(''); }
+function empOpts(sel, all=false){ return (all?'<option value="">— الكل —</option>':'') + EMPS.filter(e => inBr(e.id)).map(e=>`<option value="${esc(e.id)}" ${e.id==sel?'selected':''}>${esc(e.id)} - ${esc(e.name)}</option>`).join(''); }
 function monthRange(){ const d=new Date(); const sd=SET.payrollStartDay||21; let s = d.getDate()>=sd ? new Date(d.getFullYear(), d.getMonth(), sd) : new Date(d.getFullYear(), d.getMonth()-1, sd);
   const e = new Date(s.getFullYear(), s.getMonth()+1, s.getDate()-1); const f=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0'); return [f(s), f(e)]; }
 
@@ -245,11 +247,174 @@ async function doLogin(){
 async function logout(){ await api('POST','/api/logout'); location.reload(); }
 
 function can(p){ return ME && (ME.perms.includes('*') || ME.perms.includes(p)); }
+
+// ---------------------------------------------------------------- الفروع
+let CUR_BRANCH = '';
+const pad2 = n => String(n).padStart(2,'0');
+function branchesList(){ return [...new Set(EMPS.map(e => e.branch).filter(Boolean))].sort(); }
+function inBr(id){ if (!CUR_BRANCH) return true; const e = EMPS.find(x => x.id === id); return !!e && e.branch === CUR_BRANCH; }
+function branchOpts(sel){ return `<option value="">— كل الفروع —</option>` + branchesList().map(b => `<option ${b===sel?'selected':''}>${esc(b)}</option>`).join(''); }
+function renderBranchSel(){
+  const sel = document.getElementById('branchSel'); if (!sel) return;
+  if (ME.role !== 'admin') { sel.style.display = 'none'; return; }
+  sel.style.display = '';
+  sel.innerHTML = `<option value="">كل الفروع</option>` + branchesList().map(b => `<option value="${esc(b)}" ${b===CUR_BRANCH?'selected':''}>${esc(b)}</option>`).join('');
+}
+function setBranch(v){ CUR_BRANCH = v; try { localStorage.setItem('pay-branch', v); } catch (e) {} go(curTab); }
+
+// ---------------------------------------------------------------- التنبيه: حضور ناقص (١ ص لامبارح، ١٠ ص لليوم)
+let ALERT_TIMER = null;
+function startAlerts(){ if (ALERT_TIMER) clearInterval(ALERT_TIMER); ALERT_TIMER = setInterval(checkAlerts, 30000); checkAlerts(); }
+async function checkAlerts(){
+  if (!SET || SET.alertsOn === false) return;
+  const now = new Date(); const hhmm = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  const times = (SET.alertTimes && SET.alertTimes.length) ? SET.alertTimes : ['01:00','10:00'];
+  if (!times.includes(hhmm)) return;
+  const today = fmtDay(now);
+  const target = (hhmm === '10:00' || hhmm === times[times.length-1]) ? today : addDaysStr(today, -1);
+  const key = `alert-${target}-${hhmm}`;
+  if (localStorage.getItem(key)) return;
+  localStorage.setItem(key, '1');
+  try {
+    const miss = await missingFor(target);
+    if (!miss.length) return;
+    showAlertBanner(`حضور ناقص ليوم ${target}: ${miss.length} موظف`, miss);
+    if ('Notification' in window && Notification.permission === 'granted') new Notification('سابليكو - حضور ناقص', { body: `${miss.length} موظف ماتسجلش ليوم ${target}` });
+  } catch (e) { }
+}
+async function missingFor(date){
+  const att = await api('GET', `/api/attendance?from=${date}&to=${date}&limit=5000`);
+  const have = new Set(att.map(a => a.empId));
+  const g = await api('POST', '/api/schedule', { weekStart: date, rows: [] });
+  const off = new Set(); const idx = g.days.findIndex(d => d.date === date);
+  if (idx >= 0) g.rows.forEach(r => { if (r.cells[idx].off) off.add(r.id); });
+  return EMPS.filter(e => e.active !== false && e.inSchedule !== false && inBr(e.id) && !have.has(e.id) && !off.has(e.id));
+}
+function showAlertBanner(title, list){
+  let b = document.getElementById('alertBar');
+  if (!b) { b = document.createElement('div'); b.id = 'alertBar';
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99;background:linear-gradient(120deg,#B45309,#F59E0B);color:#fff;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-weight:700';
+    document.body.appendChild(b); }
+  b.innerHTML = `<div style="display:flex;gap:10px;align-items:center"><span style="flex:1">⚠ ${esc(title)}<div style="font-weight:400;font-size:12px;margin-top:4px">${esc(list.slice(0,12).map(e => e.name).join('، '))}${list.length>12?' …':''}</div></span>
+    <button class="chip" onclick="go('attendance');document.getElementById('alertBar').remove()">الحضور</button><button class="chip" onclick="document.getElementById('alertBar').remove()">✕</button></div>`;
+}
+function askNotif(){ if (!('Notification' in window)) { alert('المتصفح ده مش بيدعم الإشعارات'); return; }
+  Notification.requestPermission().then(p => alert(p === 'granted' ? 'تم السماح بالإشعارات' : 'الإشعارات مش مسموحة')); }
+function alertsCard(){
+  const t = (SET.alertTimes && SET.alertTimes.length) ? SET.alertTimes : ['01:00','10:00'];
+  return `<div class="card"><h2>التنبيهات والنسخ الاحتياطي</h2>
+   <label><span><input type="checkbox" id="alOn" ${SET.alertsOn!==false?'checked':''}> تنبيه الحضور الناقص</span></label>
+   <div class="grid" style="margin-top:10px"><label>التنبيه الأول (بيراجع حضور امبارح)<input type="time" id="alT1" value="${t[0]}"></label>
+     <label>التنبيه التاني (بيراجع حضور النهارده)<input type="time" id="alT2" value="${t[1]||'10:00'}"></label></div>
+   <div class="muted" style="margin:6px 0 10px">التنبيه بيظهر أعلى الشاشة على الموبايل والكمبيوتر وانتي فاتحة البرنامج.</div>
+   <div class="row"><button class="b g" onclick="askNotif()">🔔 السماح بإشعارات المتصفح</button><button class="b" onclick="saveAlerts()">حفظ التنبيهات</button></div>
+   <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+   <label>مجلد النسخ الاحتياطي على الكمبيوتر<input id="bkFolder" value="${esc(SET.backupFolder||'')}" style="min-width:320px" placeholder="مجلد جوه Google Drive for Desktop"></label>
+   <div class="muted" style="margin:6px 0 10px">النسخة بتتحفظ كل يوم في المجلد ده. لو المجلد ده جوه فولدر Google Drive for Desktop، جوجل درايف بيرفعها لوحده.</div>
+   <div class="row"><button class="b" onclick="saveAlerts()">حفظ مجلد النسخ</button><button class="b g" onclick="backupNow()">نسخة الآن</button></div></div>`;
+}
+async function saveAlerts(){
+  try {
+    SET = await api('PUT', '/api/settings', { ...SET, alertsOn: $('#alOn').checked, alertTimes: [$('#alT1').value || '01:00', $('#alT2').value || '10:00'], backupFolder: $('#bkFolder').value.trim() });
+    alert('تم الحفظ');
+  } catch (e) { alert(e.message); }
+}
+
+// ---------------------------------------------------------------- رصيد الإجازات بالتفصيل
+async function viewLeave(){
+  const list = EMPS.filter(e => inBr(e.id));
+  $('#app').innerHTML = `<div class="card"><h2>رصيد الإجازات</h2>
+   <div class="muted">الرصيد الحالي لكل موظف. اضغطي «السجل» عشان تشوفي كل حركة: اتخصمت إمتى، ولأي سبب، واتضافت إمتى.</div>
+   <div class="wrap" style="margin-top:10px"><table><thead><tr><th>الكود</th><th>الاسم</th><th>سنوي</th><th>بديل</th><th>مرحّل (أسبوعية)</th><th></th></tr></thead><tbody>
+   ${list.map(e => `<tr><td>${esc(e.id)}</td><td style="text-align:right">${esc(e.name)}</td><td><b>${fmt(e.annualLeave,1)}</b></td><td><b>${fmt(e.compBalance,1)}</b></td><td><b>${fmt(e.carryBalance,1)}</b></td><td><button class="b g" onclick="leaveLog('${esc(e.id)}')">السجل</button></td></tr>`).join('') || '<tr><td colspan=6>لا يوجد موظفين</td></tr>'}
+   </tbody></table></div></div>`;
+}
+async function leaveLog(id){
+  const r = await api('GET', '/api/leave/' + encodeURIComponent(id));
+  dlg.showModal();
+  $('#dlgBody').innerHTML = `<h2>${esc(r.name)}</h2>
+   <div class="grid"><div class="card" style="margin:0"><div class="muted">سنوي</div><h2 style="font-size:24px">${fmt(r.annual,1)}</h2></div>
+     <div class="card" style="margin:0"><div class="muted">بديل</div><h2 style="font-size:24px">${fmt(r.comp,1)}</h2></div>
+     <div class="card" style="margin:0"><div class="muted">مرحّل</div><h2 style="font-size:24px">${fmt(r.carry,1)}</h2></div></div>
+   <h3 style="margin:14px 0 6px">الحركات</h3>
+   <div class="wrap" style="max-height:40vh"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>المقدار</th><th>ملاحظة</th></tr></thead><tbody>
+   ${r.movements.map(m => `<tr><td>${m.date}</td><td style="text-align:right">${esc(m.type)}</td><td style="color:${m.delta<0?'#B91C1C':'#15803D'}"><b>${m.delta>0?'+':''}${m.delta}</b></td><td style="text-align:right">${esc(m.note||'')}</td></tr>`).join('') || '<tr><td colspan=4>لا توجد حركات</td></tr>'}
+   </tbody></table></div>`;
+}
+
+// ---------------------------------------------------------------- الصلاحيات لكل مستخدم
+const PERM_LIST = [['view','عرض البيانات والتقارير'],['attendance.write','تسجيل وتعديل الحضور'],['attendance.delete','حذف سجلات الحضور'],
+  ['employees.write','إضافة وتعديل الموظفين'],['employees.delete','حذف الموظفين'],['schedule.write','تعديل الجدول والشيفتات'],
+  ['tips.write','توزيع التبس'],['eval.write','التقييمات'],['salary','رؤية المرتبات والأجور'],['payroll','قرارات المرتب']];
+function permEdit(name){
+  const u = (window._users || []).find(x => x.username === name); if (!u) return;
+  dlg.showModal();
+  $('#dlgBody').innerHTML = `<h2>صلاحيات: ${esc(u.name || name)}</h2>
+   <div class="muted">الدور الأساسي: ${esc(u.role)}. علّمي الصلاحيات اللي تحبيها بالظبط. لو مفيش أي علامة، الصلاحيات بتتبع الدور الأساسي.</div>
+   <div class="row" style="margin-top:8px"><label style="flex:1">الفرع اللي يشوفه ويسجل فيه<select id="peBr">${branchOpts(u.branch||'')}</select></label></div>
+   <div class="grid" style="margin-top:8px">${PERM_LIST.map(([k,l]) => `<label><span><input type="checkbox" class="pe" value="${k}" ${(u.perms && u.perms.includes(k))?'checked':''}> ${l}</span></label>`).join('')}</div>
+   <div id="msg"></div>
+   <div class="row" style="margin-top:12px"><button class="b" onclick="permSave('${esc(name)}')">حفظ</button><button class="b g" onclick="dlg.close()">إلغاء</button></div>`;
+}
+async function permSave(name){
+  const perms = [...document.querySelectorAll('.pe:checked')].map(x => x.value);
+  try { await api('PUT', '/api/users/' + encodeURIComponent(name), { perms, branch: $('#peBr').value }); dlg.close(); viewAdmin(); }
+  catch (e) { $('#dlgBody').querySelector('#msg').textContent = e.message; }
+}
+
+// ---------------------------------------------------------------- كشف PDF للموظف لمشاركته (واتساب)
+function drawEmpCard(r, sub){
+  const S = 2, W = 820, H = 620;
+  const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
+  const g = cv.getContext('2d'); g.scale(S, S);
+  const F = (w, px) => `${w} ${px}px "Segoe UI", Tahoma, Arial, sans-serif`;
+  g.fillStyle = cssv('--card') || '#FFFFFF'; g.fillRect(0, 0, W, H);
+  g.fillStyle = cssv('--head1') || '#0B3B45'; g.fillRect(0, 0, W, 100);
+  g.fillStyle = '#FFFFFF'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = F(800, 26); g.fillText('سابليكو - كشف ساعات الموظف', W / 2, 36);
+  g.font = F(600, 16); g.fillText(sub, W / 2, 72);
+  const emp = EMPS.find(e => e.id === r.empId) || {};
+  g.fillStyle = cssv('--ink') || '#111111'; g.textAlign = 'right';
+  g.font = F(800, 22); g.fillText(r.name, W - 30, 132);
+  g.font = F(500, 15); g.fillStyle = cssv('--mut') || '#666666'; g.fillText(`${r.job || ''}   •   كود ${r.empId}`, W - 30, 160);
+  const items = [['أيام الحضور', r.daysAttended], ['ساعات رسمية', hm(r.officialMin)], ['ساعات فعلية', hm(r.actualMin)], ['الإضافي', hm(r.otMin)],
+    ['التأخير', hm(r.delayMin)], ['صافي الإضافي', hm(r.netOtMin)], ['إجازة أسبوعية', r.weekly], ['من رصيد الإجازات', r.annual],
+    ['مرضي', r.sick], ['عارضة', r.casual], ['عطلة رسمية', r.public], ['بديلة', r.comp], ['غياب بإذن', r.permAbs], ['غياب بدون إذن', r.unpermAbs]];
+  items.forEach((it, i) => {
+    const col = i % 2, row = Math.floor(i / 2), xr = W - 30 - col * 395, y = 200 + row * 48;
+    g.fillStyle = cssv('--zebra') || '#F8FAFC'; g.fillRect(xr - 375, y - 20, 375, 40);
+    g.fillStyle = cssv('--ink') || '#111111'; g.textAlign = 'right'; g.font = F(600, 16); g.fillText(String(it[0]), xr - 12, y);
+    g.textAlign = 'left'; g.font = F(800, 17); g.fillText(String(it[1]), xr - 363, y);
+  });
+  const y2 = 200 + 7 * 48 + 18;
+  g.fillStyle = cssv('--hover') || '#EEF2F7'; g.fillRect(30, y2, W - 60, 62);
+  g.fillStyle = cssv('--ink') || '#111111'; g.textAlign = 'center'; g.font = F(700, 16);
+  g.fillText(`رصيد الإجازات الحالي:   سنوي ${fmt(emp.annualLeave || 0, 1)}   •   بديل ${fmt(emp.compBalance || 0, 1)}   •   مرحّل ${fmt(emp.carryBalance || 0, 1)}`, W / 2, y2 + 31);
+  g.fillStyle = cssv('--mut') || '#777777'; g.font = F(400, 12);
+  g.fillText('طُبع في ' + new Date().toLocaleString('ar-EG'), W / 2, H - 22);
+  return cv;
+}
+async function sharePdf(id){
+  const r = (window._sumRows || []).find(x => x.empId === id); if (!r) return;
+  const cv = drawEmpCard(r, `من ${rep.from} إلى ${rep.to}`);
+  const pdf = await canvasToPdf(cv);
+  const name = `كشف-${r.name}-${rep.from}.pdf`;
+  const file = new File([pdf], name, { type: 'application/pdf' });
+  const text = `كشف ${r.name} (${rep.from} → ${rep.to})\nأيام الحضور: ${r.daysAttended}\nساعات فعلية: ${hm(r.actualMin)}\nإضافي: ${hm(r.otMin)}\nتأخير: ${hm(r.delayMin)}`;
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'كشف ' + r.name, text }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  download(pdf, name);
+}
+
 async function startApp(b){
   ME = b.user; SET = b.settings; HOL = b.holidays; LEAVES = b.leaveTypes;
   $('#login').classList.add('hide'); $('#app').classList.remove('hide'); $('#nav').classList.remove('hide'); $('#outBtn').style.display='';
   $('#who').textContent = `${ME.name} (${ME.role})`;
   try { await loadEmps(); } catch (e) { alert('تعذر تحميل البيانات: ' + e.message); }
+  CUR_BRANCH = ME.role === 'admin' ? (localStorage.getItem('pay-branch') || '') : (ME.branch || '');
+  renderBranchSel(); startAlerts();
   $('#nav').innerHTML = TABS.filter(t=>t[2]==='view' || can(t[2]) || t[2]==='*'&&ME.role==='admin' || (t[0]==='attendance'&&can('attendance.write'))).map(t=>`<button data-t="${t[0]}">${t[1]}</button>`).join('');
   $('#nav').onclick = e => { if (e.target.dataset.t) go(e.target.dataset.t); };
   go('attendance');
@@ -257,7 +422,7 @@ async function startApp(b){
 function go(t){
   curTab = t;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
-  ({attendance:viewAtt, employees:viewEmp, reports:viewReports, payroll:viewPayroll, tips:viewTips, schedule:viewSchedule, evals:viewEvals, settings:viewSettings, admin:viewAdmin})[t]();
+  ({attendance:viewAtt, leave:viewLeave, employees:viewEmp, reports:viewReports, payroll:viewPayroll, tips:viewTips, schedule:viewSchedule, evals:viewEvals, settings:viewSettings, admin:viewAdmin})[t]();
 }
 
 
@@ -475,16 +640,26 @@ function themeCard(){
 function cssv(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 
 // ---------------------------------------------------------------- الإذاعة
-let radioA = null;
+let radioA = null, radioLoading = false;
 function setRadioBtn(on){ const b = document.getElementById('radioBtn'); if (b) b.style.background = on ? 'linear-gradient(120deg,#16A34A,#22C55E)' : ''; }
 function radioToggle(){
   const url = (SET && SET.radioUrl) || '';
   if (!url) { alert('أدخلي رابط بث الإذاعة في الإعدادات أولاً'); return; }
-  if (!radioA) { radioA = new Audio(); radioA.preload = 'none'; radioA.onended = radioA.onerror = () => setRadioBtn(false); }
-  if (radioA.paused) {
-    if (!radioA.src || radioA.src !== url) radioA.src = url;
-    radioA.play().then(() => setRadioBtn(true)).catch(e => { setRadioBtn(false); alert('تعذر تشغيل الإذاعة: ' + e.message); });
-  } else { radioA.pause(); setRadioBtn(false); }
+  if (radioLoading) return;                       // بيتحمّل دلوقتي: نستنى ومنضغطش تاني
+  if (!radioA) {
+    radioA = new Audio();
+    radioA.onended = radioA.onerror = () => { radioLoading = false; setRadioBtn(false); };
+  }
+  if (!radioA.paused) { radioA.pause(); radioLoading = false; setRadioBtn(false); return; }
+  if (radioA.src !== url) radioA.src = url;
+  radioLoading = true; setRadioBtn(true);
+  radioA.play().then(() => { radioLoading = false; }).catch(e => {
+    radioLoading = false; setRadioBtn(false);
+    if (e && e.name !== 'AbortError') {
+      if (confirm('التشغيل المباشر من داخل البرنامج مش متاح للرابط ده.\n\nتفتحي صفحة الإذاعة في تبويب جديد عشان تضغطي بلاي من هناك؟'))
+        window.open(url, '_blank', 'noopener');
+    }
+  });
 }
 function radioCard(){
   return `<div class="card"><h2>إذاعة القرآن الكريم</h2>
@@ -507,13 +682,18 @@ async function manualSync(){
 }
 
 // ---------------------------------------------------------------- الحضور: آخر تسجيل + تسجيل من صورة
+function fmtDay(d){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function addDaysStr(str, n){ const d = new Date(str + 'T00:00:00'); d.setDate(d.getDate() + n); return fmtDay(d); }
 async function showLastAtt(){
-  const id = $('#aEmp') ? $('#aEmp').value : ''; const el = $('#aLast'); if (!el) return;
-  if (!id) { el.textContent = ''; return; }
+  const id = $('#aEmp') ? $('#aEmp').value : ''; const el = $('#aLast'); const dEl = $('#aDate');
+  if (!id) { if (el) el.textContent = ''; return; }
+  window._aEmp = id;
   try {
     const info = await api('GET', '/api/employee-info/' + encodeURIComponent(id));
-    el.textContent = info && info.lastDate ? `آخر تسجيل حضور لهذا الموظف: ${info.lastDate}` : 'لا يوجد تسجيل حضور لهذا الموظف بعد';
-  } catch (e) { el.textContent = ''; }
+    const last = info && info.lastDate;
+    if (last && dEl) dEl.value = addDaysStr(last, 1);
+    if (el) el.textContent = last ? `آخر تسجيل حضور: ${last}  ·  التاريخ اتحط لليوم اللي بعده (تقدري تعدليه)` : 'لا يوجد تسجيل حضور لهذا الموظف بعد';
+  } catch (e) { if (el) el.textContent = ''; }
 }
 function loadTess(){
   if (window.Tesseract) return Promise.resolve();
@@ -524,54 +704,138 @@ function loadTess(){
     document.head.appendChild(sc);
   });
 }
+async function enhanceImage(file, thrK = 0.85, maxSc = 2){
+  const img = await createImageBitmap(file);
+  const sc = Math.min(maxSc, 3000 / img.width);
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+  let sum = 0; for (let i = 0; i < px.length; i += 4) sum += 0.3*px[i] + 0.59*px[i+1] + 0.11*px[i+2];
+  const thr = (sum / (px.length / 4)) * thrK;
+  for (let i = 0; i < px.length; i += 4) {
+    const v = 0.3*px[i] + 0.59*px[i+1] + 0.11*px[i+2], b = v > thr ? 255 : 0;
+    px[i] = px[i+1] = px[i+2] = b;
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+async function ocrBest(file){
+  const variants = [
+    [await enhanceImage(file, 0.85, 2.5), '6'],
+    [await enhanceImage(file, 0.95, 2.5), '6'],
+    [await enhanceImage(file, 0.85, 2.5), '4'],
+    [await enhanceImage(file, 1.0, 2.5), '11']
+  ];
+  let worker = null, best = '', bestScore = -1;
+  try {
+    worker = await Tesseract.createWorker('ara+eng');
+    for (const [img, psm] of variants) {
+      await worker.setParameters({ tessedit_pageseg_mode: psm });
+      const r = await worker.recognize(img);
+      const t = (r.data && r.data.text) || '';
+      const score = parseSheetText(t).length;
+      if (score > bestScore) { bestScore = score; best = t; }
+    }
+  } finally { if (worker) { try { await worker.terminate(); } catch (e) {} } }
+  return best;
+}
 async function camFile(inp){
   const f = inp.files[0]; inp.value = ''; if (!f) return;
-  const prev = URL.createObjectURL(f);
   dlg.showModal();
-  $('#dlgBody').innerHTML = `<h2>قراءة الصورة</h2><img src="${prev}" style="max-width:100%;max-height:260px;border-radius:12px;display:block;margin:6px auto"><div id="ocrMsg" class="muted" style="margin-top:8px;text-align:center">جاري قراءة الصورة… ممكن ياخد دقيقة أول مرة</div>`;
+  $('#dlgBody').innerHTML = `<h2>قراءة الصورة</h2><div id="ocrMsg" class="muted" style="text-align:center;margin:10px 0">جاري تجهيز الصورة وقراءتها… أول مرة ممكن تاخد دقيقة</div><div id="rvBox"></div>`;
   let text = '';
-  try { await loadTess(); const r = await Tesseract.recognize(f, 'ara+eng'); text = (r.data && r.data.text) || ''; }
-  catch (e) { $('#ocrMsg').textContent = 'تعذر قراءة الصورة تلقائياً. اكتبي البيانات يدوياً في الخطوة الجاية.'; }
-  showAttReview(parseAttText(text));
-}
-function parseAttText(text){
-  const AR = '٠١٢٣٤٥٦٧٨٩';
-  const t = (text || '').replace(/[٠-٩]/g, d => String(AR.indexOf(d))).replace(/[\u200e\u200f]/g, '');
-  let date = '';
-  let m = t.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
-  if (m) date = `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
-  else { m = t.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); if (m) date = `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; }
-  const times = []; const re = /(\d{1,2})\s*[:.]\s*(\d{2})\s*(ص|م|AM|PM|am|pm)?/g; let x;
-  while ((x = re.exec(t))) {
-    let h = +x[1], mi = +x[2]; const ap = (x[3] || '').toLowerCase();
-    if (h > 23 || mi > 59) continue;
-    if ((ap === 'م' || ap === 'pm') && h < 12) h += 12;
-    if ((ap === 'ص' || ap === 'am') && h === 12) h = 0;
-    times.push(String(h).padStart(2,'0') + ':' + String(mi).padStart(2,'0'));
+  try {
+    await loadTess();
+    text = await ocrBest(f);
+  } catch (e) {
+    $('#ocrMsg').textContent = 'تعذرت القراءة التلقائية (تأكدي من الإنترنت أول مرة). تقدري تضيفي الصفوف يدوياً.';
   }
-  const notes = t.split(/\n/).map(l => l.trim()).filter(l => /ملاحظ|سبب|تأخير|تاخير/.test(l)).join(' - ').slice(0, 200);
-  return { date, in: times[0] || '', out: times[1] || '', notes };
+  const rows = parseSheetText(text);
+  $('#ocrMsg').textContent = rows.length ? `اتقرا ${rows.length} صف. راجعي كل صف وصححي اللي غلط قبل التسجيل.` : 'مقدرناش نقرا صفوف من الصورة. اضغطي "إضافة صف" واكتبي البيانات يدوياً.';
+  showSheetReview(rows, f);
 }
-function showAttReview(g){
+function parseSheetText(text){
+  const AR = '٠١٢٣٤٥٦٧٨٩';
+  const rows = [];
+  for (const raw of (text || '').split(/\n/)) {
+    let t = raw.replace(/[٠-٩]/g, d => String(AR.indexOf(d))).replace(/[\u200e\u200f]/g, '').trim();
+    if (!t) continue;
+    let date = '';
+    let m = t.match(/(\d{4})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{1,2})/);
+    if (m) { date = `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`; t = t.replace(m[0], ' '); }
+    else {
+      m = t.match(/(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{4}|\d{2})/);
+      if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; date = `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; t = t.replace(m[0], ' '); }
+    }
+    if (!date) continue;
+    const times = []; const re = /(\d{1,2})\s*[:.]\s*(\d{2})\s*(ص|م|am|pm)?/gi; let x;
+    while ((x = re.exec(t))) {
+      let h = +x[1], mi = +x[2]; const ap = (x[3] || '').toLowerCase();
+      if (h > 23 || mi > 59) continue;
+      if ((ap === 'م' || ap === 'pm') && h < 12) h += 12;
+      if ((ap === 'ص' || ap === 'am') && h === 12) h = 0;
+      times.push(String(h).padStart(2,'0') + ':' + String(mi).padStart(2,'0'));
+    }
+    if (times.length < 2) {
+      const rest = t.replace(/(\d{1,2})\s*[:.]\s*(\d{2})\s*(ص|م|am|pm)?/gi, ' ');
+      const nums = (rest.match(/\b\d{1,2}\b/g) || []).filter(n => +n >= 1 && +n <= 12);
+      nums.slice(0, 2 - times.length).forEach(n => times.push(String(n).padStart(2,'0') + ':00'));
+    }
+    const words = t.replace(/\d+|[:.\/\-]/g, ' ').replace(/(^|\s)(ص|م)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+    const leave = /إجاز|اجاز/.test(words);
+    rows.push({ date, in: times[0] || '', out: times[1] || '', leave: false, notes: (leave ? 'إجازة (اختاري الحالة) ' : '') + (leave ? words.replace(/إجازة|اجازة/g, '').trim() : words).slice(0, 150), include: true });
+  }
+  return rows;
+}
+function showSheetReview(rows, file){
+  const emp = $('#aEmp') ? $('#aEmp').value : '';
+  const leaves = ['','إجازة أسبوعية','من رصيد الإجازات','إجازة مرضي','إجازة عارضة','عطلة رسمية','إجازة بديلة'];
   dlg.showModal();
   $('#dlgBody').innerHTML = `<h2>مراجعة قبل التسجيل</h2>
-   <div class="muted" style="margin-bottom:8px">اتقرت من الصورة، راجعي كل حاجة وصححي اللي غلط قبل التأكيد.</div>
-   <div class="grid">
-     <label>الموظف<select id="rvEmp">${empOpts($('#aEmp') ? $('#aEmp').value : '')}</select></label>
-     <label>التاريخ<input type="date" id="rvDate" value="${g.date || new Date().toISOString().slice(0,10)}"></label>
-     <label>الحضور<input type="time" id="rvIn" value="${g.in}"></label>
-     <label>الانصراف<input type="time" id="rvOut" value="${g.out}"></label>
-     <label>الحالة<select id="rvLeave">${opt(['','إجازة أسبوعية','من رصيد الإجازات','إجازة مرضي','إجازة عارضة','عطلة رسمية','إجازة بديلة'],'')}</select></label>
-     <label><span><input type="checkbox" id="rvNext"> انصراف ثاني يوم</span></label>
-     <label style="grid-column:1/-1">ملاحظات<input id="rvNotes" value="${esc(g.notes)}" style="width:100%"></label>
-   </div><div id="msg"></div>
-   <div class="row" style="margin-top:12px"><button class="b" onclick="rvConfirm()">تأكيد وتسجيل</button><button class="b g" onclick="dlg.close()">إلغاء</button></div>`;
+   <div class="row"><label style="flex:1">الموظف<select id="rvEmp">${empOpts(emp)}</select></label>
+     <label><span><input type="checkbox" id="rvNext"> انصراف ثاني يوم (لكل الصفوف)</span></label></div>
+   <div class="wrap" style="max-height:52vh;margin-top:8px"><table id="rvTable"><thead><tr><th>✓</th><th>التاريخ</th><th>الحضور</th><th>الانصراف</th><th>الحالة</th><th>ملاحظات</th><th></th></tr></thead><tbody id="rvBody"></tbody></table></div>
+   <div class="row" style="margin-top:10px"><button class="b g" onclick="rvAddRow()">+ إضافة صف</button></div>
+   <div id="msg"></div>
+   <div class="row" style="margin-top:12px"><button class="b" onclick="rvConfirm()">تأكيد وتسجيل المحدد</button><button class="b g" onclick="dlg.close()">إلغاء</button></div>`;
+  window._rvRows = rows.length ? rows : [];
+  rvDraw();
 }
+function rvDraw(){
+  const leaves = ['','إجازة أسبوعية','من رصيد الإجازات','إجازة مرضي','إجازة عارضة','عطلة رسمية','إجازة بديلة'];
+  const rows = window._rvRows || [];
+  $('#rvBody').innerHTML = rows.map((r, i) => `<tr>
+    <td><input type="checkbox" ${r.include?'checked':''} onchange="rvSet(${i},'include',this.checked)"></td>
+    <td><input type="date" value="${r.date}" onchange="rvSet(${i},'date',this.value)" style="min-width:140px"></td>
+    <td><input type="time" value="${r.in}" onchange="rvSet(${i},'in',this.value)" style="min-width:100px"></td>
+    <td><input type="time" value="${r.out}" onchange="rvSet(${i},'out',this.value)" style="min-width:100px"></td>
+    <td><select onchange="rvSet(${i},'leave',this.value)" style="min-width:150px">${leaves.map(l => `<option ${l===(r.leave||'')?'selected':''}>${l}</option>`).join('')}</select></td>
+    <td><input value="${esc(r.notes)}" onchange="rvSet(${i},'notes',this.value)" style="min-width:180px"></td>
+    <td><button class="b r" style="padding:6px 10px" onclick="rvDel(${i})">✕</button></td></tr>`).join('')
+    || '<tr><td colspan="7">لا توجد صفوف، اضغطي "إضافة صف"</td></tr>';
+}
+function rvSet(i, k, v){ window._rvRows[i][k] = v; }
+function rvDel(i){ window._rvRows.splice(i, 1); rvDraw(); }
+function rvAddRow(){ window._rvRows.push({ date: new Date().toISOString().slice(0,10), in:'', out:'', leave:'', notes:'', include:true }); rvDraw(); }
 async function rvConfirm(){
-  const b = { empId: $('#rvEmp').value, date: $('#rvDate').value, in: $('#rvIn').value, out: $('#rvOut').value, baseHours: 9,
-    leaveType: $('#rvLeave').value, absPerm: false, absUnperm: false, nextDay: $('#rvNext').checked, notes: $('#rvNotes').value };
-  try { const r = await api('POST', '/api/attendance', b); dlg.close(); alert(r.warning || 'تم التسجيل في الحضور'); viewAtt(); }
-  catch (e) { $('#dlgBody').querySelector('#msg').textContent = e.message; }
+  const empId = $('#rvEmp').value; if (!empId) { $('#msg').textContent = 'اختاري الموظف'; return; }
+  const list = (window._rvRows || []).filter(r => r.include);
+  if (!list.length) { $('#msg').textContent = 'اختاري صف واحد على الأقل'; return; }
+  const next = $('#rvNext').checked;
+  let ok = 0; const fails = [];
+  $('#msg').textContent = 'جاري التسجيل…';
+  for (const r of list) {
+    try {
+      await api('POST', '/api/attendance', { empId, date: r.date, in: r.in, out: r.out, baseHours: 9,
+        leaveType: r.leave || '', absPerm: false, absUnperm: false, nextDay: next, notes: r.notes || '' });
+      ok++;
+    } catch (e) { fails.push(`${r.date}: ${e.message}`); }
+  }
+  dlg.close();
+  alert(`تم تسجيل ${ok} صف` + (fails.length ? `\n\nما اتسجلش:\n${fails.join('\n')}` : ''));
+  viewAtt();
 }
 
 // ---------------------------------------------------------------- حذف الموظف
@@ -612,13 +876,14 @@ let attFilter = {emp:'', from:'', to:''};
 async function viewAtt(){
   const [from,to] = monthRange();
   if (!attFilter.from) { attFilter.from = from; attFilter.to = to; }
-  const rows = await api('GET', `/api/attendance?emp=${encodeURIComponent(attFilter.emp)}&from=${attFilter.from}&to=${attFilter.to}&limit=1000`);
+  let rows = await api('GET', `/api/attendance?emp=${encodeURIComponent(attFilter.emp)}&from=${attFilter.from}&to=${attFilter.to}&limit=1000`);
+  rows = rows.filter(a => inBr(a.empId));
   window._attRows = rows; window._attFilter = {...attFilter};
   $('#app').innerHTML = `
   <div class="card">
     <h2>تسجيل الحضور والانصراف</h2>
     <div class="row">
-      <label>الموظف<select id="aEmp" onchange="showLastAtt()">${empOpts('')}</select></label>
+      <label>الموظف<select id="aEmp" onchange="window._aEmp=this.value;showLastAtt()">${empOpts(window._aEmp||'')}</select></label>
       <label>التاريخ<input type="date" id="aDate" value="${new Date().toISOString().slice(0,10)}"></label>
       <label>الحضور<input type="time" id="aIn"></label>
       <label>الانصراف<input type="time" id="aOut"></label>
@@ -629,7 +894,7 @@ async function viewAtt(){
       <label class="muted"><span><input type="checkbox" id="aNext" style="min-width:auto"> انصراف ثاني يوم</span></label>
     </div>
     <div id="aLast" class="muted" style="margin:-2px 0 8px"></div>
-    <div class="row"><label style="flex:1">ملاحظات<input id="aNotes" style="width:100%"></label><button class="b" onclick="saveAtt()">تسجيل</button><button class="b g" onclick="document.getElementById('camIn').click()">📷 تسجيل من صورة</button><input type="file" id="camIn" accept="image/*" capture="environment" class="hide" onchange="camFile(this)"></div>
+    <div class="row"><label style="flex:1 1 100%">ملاحظات<input id="aNotes" dir="rtl" style="width:100%;text-align:right"></label></div><div class="row"><button class="b" onclick="saveAtt()">تسجيل</button><button class="b g" onclick="document.getElementById('camIn').click()">📷 التقاط صورة</button><input type="file" id="camIn" accept="image/*" capture="environment" class="hide" onchange="camFile(this)"><button class="b g" onclick="document.getElementById('galIn').click()">🖼 اختيار من المعرض</button><input type="file" id="galIn" accept="image/*" class="hide" onchange="camFile(this)"></div>
     <div id="msg"></div>
   </div>
   <div class="card">
@@ -773,13 +1038,13 @@ async function viewReports(){
   </div><div id="repBody"></div>`;
   const qs = `emp=${encodeURIComponent(rep.emp)}&from=${rep.from}&to=${rep.to}`;
   if (rep.tab==='summary') {
-    const d = await api('GET','/api/report/summary?'+qs); window._sumRows = d.rows;
-    const cols = ['الكود','الاسم','الوظيفة','أيام الحضور','ساعات رسمية','ساعات فعلية','إضافي','تأخير','صافي الإضافي','أسبوعية','من الرصيد','مرضي','عارضة','عطلة رسمية','بديلة','غياب بإذن','غياب بدون إذن'];
+    const d = await api('GET','/api/report/summary?'+qs); d.rows = d.rows.filter(r => inBr(r.empId)); window._sumRows = d.rows;
+    const cols = ['الكود','الاسم','الوظيفة','أيام الحضور','ساعات رسمية','ساعات فعلية','إضافي','تأخير','صافي الإضافي','أسبوعية','من الرصيد','مرضي','عارضة','عطلة رسمية','بديلة','غياب بإذن','غياب بدون إذن','مشاركة'];
     $('#repBody').innerHTML = `<div class="card"><h2>الملخص الشهري (${rep.from} → ${rep.to})</h2><div class="wrap"><table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>
-      ${d.rows.map(r=>`<tr><td>${esc(r.empId)}</td><td>${esc(r.name)}</td><td>${esc(r.job)}</td><td>${r.daysAttended}</td><td>${hm(r.officialMin)}</td><td>${hm(r.actualMin)}</td><td>${hm(r.otMin)}</td><td>${hm(r.delayMin)}</td><td>${hm(r.netOtMin)}</td><td>${r.weekly}</td><td>${r.annual}</td><td>${r.sick}</td><td>${r.casual}</td><td>${r.public}</td><td>${r.comp}</td><td>${r.permAbs}</td><td>${r.unpermAbs}</td></tr>`).join('')||'<tr><td colspan=17>لا بيانات</td></tr>'}
+      ${d.rows.map(r=>`<tr><td>${esc(r.empId)}</td><td>${esc(r.name)}</td><td>${esc(r.job)}</td><td>${r.daysAttended}</td><td>${hm(r.officialMin)}</td><td>${hm(r.actualMin)}</td><td>${hm(r.otMin)}</td><td>${hm(r.delayMin)}</td><td>${hm(r.netOtMin)}</td><td>${r.weekly}</td><td>${r.annual}</td><td>${r.sick}</td><td>${r.casual}</td><td>${r.public}</td><td>${r.comp}</td><td>${r.permAbs}</td><td>${r.unpermAbs}</td><td class="noprint"><button class="b g" style="padding:4px 8px" onclick="sharePdf('${esc(r.empId)}')">📤</button></td></tr>`).join('')||'<tr><td colspan=17>لا بيانات</td></tr>'}
     </tbody></table></div></div>`;
   } else {
-    const d = await api('GET','/api/report/detail?'+qs); window._detail = d.list;
+    const d = await api('GET','/api/report/detail?'+qs); d.list = d.list.filter(x => inBr(x.emp.id)); window._detail = d.list;
     $('#repBody').innerHTML = d.list.map(x=>`<div class="card"><h2>${esc(x.emp.id)} - ${esc(x.emp.name)} <span class="muted">${esc(x.emp.job)}</span></h2>
       <div class="muted">أيام الحضور ${x.daysAttended} | إضافي ${hm(x.otMin)} | تأخير ${hm(x.delayMin)} | أسبوعية ${x.weekly} | مرضي ${x.sick} | عارضة ${x.casual} | عطلة ${x.public} | بديلة ${x.comp} | غياب بإذن ${x.permAbs} | بدون إذن ${x.unpermAbs}</div>
       <div class="wrap" style="max-height:none"><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>عطلة</th><th>حضور</th><th>انصراف</th><th>ساعات فعلية</th><th>إضافي</th><th>تأخير</th><th>ملاحظات</th></tr></thead><tbody>
@@ -793,7 +1058,7 @@ function repTab(t){ rep.tab=t; viewReports(); }
 let pay = {emp:'', from:'', to:''};
 async function viewPayroll(){
   if (!pay.from) [pay.from, pay.to] = monthRange();
-  const d = await api('GET',`/api/report/payroll?emp=${encodeURIComponent(pay.emp)}&from=${pay.from}&to=${pay.to}`); window._payRows = d.rows;
+  const d = await api('GET',`/api/report/payroll?emp=${encodeURIComponent(pay.emp)}&from=${pay.from}&to=${pay.to}`); d.rows = d.rows.filter(r => inBr(r.empId)); window._payRows = d.rows;
   $('#app').innerHTML = `
   <div class="card">
     <h2>كشف المرتبات</h2>
@@ -901,6 +1166,7 @@ let schedData = null;
 async function viewSchedule(){
   if (!sched.week) { const d=new Date(); const off=(d.getDay()+1)%7; d.setDate(d.getDate()-off); sched.week=d.toISOString().slice(0,10); }
   schedData = await api('POST','/api/schedule', {weekStart:sched.week, rows:[]});
+  schedData.rows = schedData.rows.filter(x => inBr(x.id));
   window._sched = schedData;
   $('#app').innerHTML = `<div class="card"><h2>جدول الشيفتات الأسبوعي</h2>
     <div class="row">
@@ -1037,7 +1303,7 @@ async function viewSettings(){
     ${(ME.role==='admin')?`<div class="row"><button class="b g" onclick="backupNow()">نسخة احتياطية الآن</button><button class="b g" onclick="listBackups()">النسخ المحفوظة</button>
     <label>استيراد من ملف JSON<input type="file" id="impFile" accept=".json"></label><button class="b g" onclick="importFile()">استيراد</button></div><div id="bkBody"></div>`:'<div class="muted">للمدير فقط</div>'}
   </div>`;
-  $('#app').insertAdjacentHTML('afterbegin', themeCard() + radioCard());
+  $('#app').insertAdjacentHTML('afterbegin', themeCard() + radioCard() + alertsCard());
 }
 async function saveSettings(){
   const b = {...SET, companyName:$('#sCo').value, payrollStartDay:Number($('#sStart').value), daysInMonth:Number($('#sDays').value),
@@ -1068,16 +1334,16 @@ async function importFile(){
 // ---------------------------------------------------------------- المستخدمون والسجل
 async function viewAdmin(){
   if (ME.role !== 'admin') { $('#app').innerHTML = '<div class="card">للمدير فقط</div>'; return; }
-  const [users, audit] = await Promise.all([api('GET','/api/users'), api('GET','/api/audit?limit=300')]);
+  const [users, audit] = await Promise.all([api('GET','/api/users'), api('GET','/api/audit?limit=300')]); window._users = users;
   const roleName = {admin:'مدير', accountant:'محاسب', entry:'مُدخل بيانات', viewer:'عرض فقط'};
   $('#app').innerHTML = `
   <div class="card"><h2>المستخدمون والصلاحيات</h2>
     <div class="row"><label>اسم المستخدم<input id="uN"></label><label>الاسم<input id="uNm"></label><label>كلمة السر<input type="password" id="uP"></label>
-    <label>الصلاحية<select id="uR">${opt(['admin','accountant','entry','viewer'],'entry',x=>roleName[x])}</select></label><button class="b" onclick="addUser()">إضافة</button></div>
+    <label>الصلاحية<select id="uR">${opt(['admin','accountant','entry','viewer'],'entry',x=>roleName[x])}</select></label><label>الفرع<select id="uB">${branchOpts('')}</select></label><button class="b" onclick="addUser()">إضافة</button></div>
     <div class="wrap"><table><tr><th>المستخدم</th><th>الاسم</th><th>الصلاحية</th><th>نشط</th><th></th></tr>
     ${users.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.name)}</td><td><select onchange="updUser('${esc(u.username)}',{role:this.value})">${opt(['admin','accountant','entry','viewer'],u.role,x=>roleName[x])}</select></td>
     <td><input type="checkbox" ${u.active?'checked':''} onchange="updUser('${esc(u.username)}',{active:this.checked})"></td>
-    <td><button class="b g" onclick="resetPass('${esc(u.username)}')">تغيير كلمة السر</button> <button class="b r" onclick="delUser('${esc(u.username)}')">حذف</button></td></tr>`).join('')}
+    <td><button class="b g" onclick="permEdit('${esc(u.username)}')">⚙ الصلاحيات</button> <button class="b g" onclick="resetPass('${esc(u.username)}')">تغيير كلمة السر</button> <button class="b r" onclick="delUser('${esc(u.username)}')">حذف</button></td></tr>`).join('')}
     </table></div>
     <div class="muted" style="margin-top:6px">المحاسب: يشوف المرتبات ويعدّلها. مُدخل البيانات: يسجل الحضور ويضيف موظفين. عرض فقط: يشوف التقارير بس.</div>
   </div>
@@ -1086,7 +1352,7 @@ async function viewAdmin(){
   <div class="card"><h2>تغيير كلمة السر</h2><div class="row"><label>الحالية<input type="password" id="pO"></label><label>الجديدة<input type="password" id="pN"></label><button class="b" onclick="changeMyPass()">تغيير</button></div><div id="msg"></div></div>`;
 }
 async function addUser(){
-  try { await api('POST','/api/users',{username:$('#uN').value,name:$('#uNm').value,password:$('#uP').value,role:$('#uR').value}); viewAdmin(); }
+  try { await api('POST','/api/users',{username:$('#uN').value,name:$('#uNm').value,password:$('#uP').value,role:$('#uR').value,branch:$('#uB').value}); viewAdmin(); }
   catch(e){ alert(e.message); }
 }
 async function updUser(u,b){ try { await api('PUT','/api/users/'+encodeURIComponent(u), b); } catch(e){ alert(e.message); viewAdmin(); } }

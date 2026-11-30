@@ -81,11 +81,16 @@ public class Settings
     public int AdhkarMinutes { get; set; } = 5;
     public string LockedUntil { get; set; } = "";        // لا يمكن تعديل الحضور حتى هذا التاريخ
     public int BackupKeep { get; set; } = 30;
+    public string BackupFolder { get; set; } = "";            // مجلد النسخ (يتزامن مع Google Drive for Desktop)
+    public List<string> AlertTimes { get; set; } = new() { "01:00", "10:00" };
+    public bool AlertsOn { get; set; } = true;
     public List<string> Jobs { get; set; } = new() { "مدير فرع", "مدير تشغيل", "مسئول فرع", "شيفات", "مساعدين شيفات", "التصنيع", "الكاشير", "سائقين", "الاستيور" };
 }
 
 public class User
 {
+    public List<string> Perms { get; set; } = new();   // صلاحيات مخصصة (فاضية = حسب الصلاحية الأساسية)
+    public string Branch { get; set; } = "";           // الفرع (فاضي = كل الفروع)
     public string Username { get; set; } = "";
     public string Name { get; set; } = "";
     public string Role { get; set; } = "viewer";   // admin | accountant | entry | viewer

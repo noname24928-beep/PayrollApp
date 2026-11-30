@@ -281,6 +281,19 @@ const Off = (() => {
       }
       if (path === '/api/tips') return d.tips.slice().sort((a, b) => a.to < b.to ? 1 : -1);
       if (path === '/api/evals') return d.evals.slice().sort((a, b) => a.date < b.date ? 1 : -1);
+      if (path.startsWith('/api/leave/')) {
+        const id = decodeURIComponent(path.split('/').pop()); const e = emp(d, id);
+        if (!e) throw err('الموظف غير موجود', 404);
+        const mv = [];
+        (d.attendance || []).filter(a => a.empId === id && a.deducted).forEach(a => mv.push({ date: a.date,
+          type: a.deducted === 'annual' ? 'خصم من رصيد الإجازات السنوية' : 'خصم من رصيد الإجازات البديلة', delta: -1, note: a.notes || '' }));
+        (d.decisions || []).filter(x => x.empId === id).forEach(x => {
+          if (x.appliedComp > 0) mv.push({ date: x.to, type: 'إضافة إجازة بديلة (عن عطلة رسمية)', delta: x.appliedComp, note: x.note || '' });
+          if (x.appliedCarry > 0) mv.push({ date: x.to, type: 'ترحيل إجازات أسبوعية', delta: x.appliedCarry, note: x.note || '' });
+        });
+        mv.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+        return { id: e.id, name: e.name, annual: e.annualLeave, comp: e.compBalance, carry: e.carryBalance, movements: mv };
+      }
       if (path === '/api/users' || path === '/api/audit' || path === '/api/backups') throw err('هذه الصفحة تحتاج اتصال بالكمبيوتر', 503);
       if (path === '/api/status') return { setupNeeded: false, company: d.settings.companyName, version: '1.0', offline: true };
     }
@@ -393,6 +406,13 @@ const Off = (() => {
         if (e.status === 401) { needLogin = true; notify(); return false; }
         if (e.status && e.status >= 500) return false;
         if (!e.status) { setOnline(false); return false; }
+        // تعارض حضور: نعيد المحاولة كمزامنة (المدير يطبّق التعديل على السجل الموجود)
+        if (e.status === 409 && op.method === 'POST' && /^\/api\/attendance/.test(url) && !url.includes('sync=')) {
+          S.outbox[0] = Object.assign({}, op, { url: url + (url.includes('?') ? '&' : '?') + 'sync=true' });
+          continue;
+        }
+        // سجل اتشال من السيرفر أصلاً: التعديل/الحذف مالوش لازمة
+        if (e.status === 404 && (op.method === 'PUT' || op.method === 'DELETE') && /^\/api\/attendance/.test(url)) { S.outbox.shift(); continue; }
         // رفض السيرفر العملية (تعارض أو خطأ في البيانات): نسجلها كتعارض ونكمل
         S.conflicts.push({ at: new Date().toISOString(), op: { method: op.method, url, body }, message: e.message });
         S.outbox.shift(); continue;
@@ -481,12 +501,26 @@ const Off = (() => {
     return r;
   }
 
+  // إعادة محاولة التعارضات بتاعة الحضور كمزامنة
+  function retryConflicts() {
+    const keep = [];
+    for (const c of S.conflicts) {
+      const u = c.op.url || '';
+      if (/^\/api\/attendance/.test(u)) {
+        const url = u.includes('sync=') ? u : u + (u.includes('?') ? '&' : '?') + 'sync=true';
+        S.outbox.push({ id: uid(), at: new Date().toISOString(), method: c.op.method, url, body: c.op.body });
+      } else keep.push(c);
+    }
+    S.conflicts = keep;
+    return persist().then(() => syncNow());
+  }
+
   function start() {
     setInterval(() => { if (S.offlineSession) syncNow(); }, 30 * 60 * 1000);
     window.addEventListener('online', () => syncNow());
     syncNow();
   }
-  return { api, load, start, syncNow, onStatus: f => { listeners.push(f); f(status()); }, status, cookie: null, _S: () => S, _setS: x => { S = x; } };
+  return { api, load, start, syncNow, retryConflicts, onStatus: f => { listeners.push(f); f(status()); }, status, cookie: null, _S: () => S, _setS: x => { S = x; } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Off;
 else window.Off = Off;

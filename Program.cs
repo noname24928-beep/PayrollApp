@@ -37,11 +37,28 @@ app.Use(async (ctx, next) =>
 });
 
 User Cur(HttpContext c) => (User)c.Items["u"];
+bool SeesEmp(User u, Employee e) => u.Role == "admin" || string.IsNullOrEmpty(u.Branch) || e.Branch == u.Branch;
+AppData Scope(AppData d, User u)
+{
+    if (u == null || u.Role == "admin" || string.IsNullOrEmpty(u.Branch)) return d;
+    var ids = d.Employees.Where(e => e.Branch == u.Branch).Select(e => e.Id).ToHashSet();
+    return new AppData
+    {
+        Version = d.Version, Settings = d.Settings, Holidays = d.Holidays, Users = d.Users, Audit = d.Audit, ImportNotes = d.ImportNotes,
+        Employees = d.Employees.Where(e => ids.Contains(e.Id)).ToList(),
+        Attendance = d.Attendance.Where(a => ids.Contains(a.EmpId)).ToList(),
+        Decisions = d.Decisions.Where(x => ids.Contains(x.EmpId)).ToList(),
+        Shifts = d.Shifts.Where(x => ids.Contains(x.EmpId)).ToList(),
+        Evals = d.Evals.Where(x => ids.Contains(x.EmpId)).ToList(),
+        Tips = d.Tips
+    };
+}
+T RS<T>(HttpContext c, Func<AppData, T> f) => store.Read(d => f(Scope(d, Cur(c))));
 IResult Err(string msg, int code = 400) => Results.Json(new { error = msg }, statusCode: code);
 RouteHandlerBuilder Req(RouteHandlerBuilder b, string perm) => b.AddEndpointFilter(async (ctx, next) =>
 {
     var u = ctx.HttpContext.Items["u"] as User;
-    if (u == null || !Auth.Can(u.Role, perm)) return Err("ليس لديك صلاحية لهذه العملية", 403);
+    if (u == null || !Auth.CanU(u, perm)) return Err("ليس لديك صلاحية لهذه العملية", 403);
     return await next(ctx);
 });
 bool Locked(AppData d, string date) => d.Settings.LockedUntil != "" && string.CompareOrdinal(date, d.Settings.LockedUntil) <= 0;
@@ -89,7 +106,7 @@ app.MapGet("/api/bootstrap", (HttpContext c) =>
     var u = Cur(c);
     return store.Read(d => new
     {
-        user = new { u.Username, u.Name, u.Role, perms = Auth.Roles[u.Role] },
+        user = new { u.Username, u.Name, u.Role, perms = u.Perms.Count > 0 ? u.Perms.ToArray() : Auth.Roles[u.Role], branch = u.Branch },
         settings = d.Settings,
         holidays = d.Holidays.OrderBy(h => h.Date),
         leaveTypes = LeaveTypes.All,
@@ -111,7 +128,7 @@ app.MapPut("/api/settings", (Settings s, HttpContext c) =>
     store.Audit(Cur(c).Username, "تعديل الإعدادات", "");
     store.Save();
     return Results.Ok(s);
-}).AddEndpointFilter(async (ctx, next) => Auth.Can(((User)ctx.HttpContext.Items["u"]).Role, "*") ? await next(ctx) : Err("للمدير فقط", 403));
+}).AddEndpointFilter(async (ctx, next) => Auth.CanU((User)ctx.HttpContext.Items["u"], "*") ? await next(ctx) : Err("للمدير فقط", 403));
 
 app.MapPut("/api/holidays", (List<Holiday> list, HttpContext c) =>
 {
@@ -121,7 +138,7 @@ app.MapPut("/api/holidays", (List<Holiday> list, HttpContext c) =>
     store.Audit(Cur(c).Username, "تعديل العطلات", $"{clean.Count} عطلة");
     store.Save();
     return Results.Ok(clean);
-}).AddEndpointFilter(async (ctx, next) => Auth.Can(((User)ctx.HttpContext.Items["u"]).Role, "*") ? await next(ctx) : Err("للمدير فقط", 403));
+}).AddEndpointFilter(async (ctx, next) => Auth.CanU((User)ctx.HttpContext.Items["u"], "*") ? await next(ctx) : Err("للمدير فقط", 403));
 
 app.MapGet("/api/holiday", (string date) => store.Read(d => Engine.HolidayName(d, date, out var n) ? new { name = n } : new { name = "" }));
 
@@ -135,11 +152,11 @@ Employee Strip(Employee e, bool salary)
 
 app.MapGet("/api/employees", (HttpContext c) =>
 {
-    var can = Auth.Can(Cur(c).Role, "salary");
-    return store.Read(d => d.Employees.OrderBy(e => int.TryParse(e.Id, out var n) ? n : 9999).ThenBy(e => e.Id).Select(e => Strip(e, can)).ToList());
+    var can = Auth.CanU(Cur(c), "salary");
+    return RS(c, d => d.Employees.OrderBy(e => int.TryParse(e.Id, out var n) ? n : 9999).ThenBy(e => e.Id).Select(e => Strip(e, can)).ToList());
 });
 
-app.MapGet("/api/employee-info/{id}", (string id) => store.Read(d =>
+app.MapGet("/api/employee-info/{id}", (string id, HttpContext c) => RS(c, d =>
 {
     var e = d.Employees.FirstOrDefault(x => x.Id == id);
     var last = d.Attendance.Where(a => a.EmpId == id).Select(a => a.Date).DefaultIfEmpty("").Max();
@@ -165,7 +182,8 @@ Req(app.MapPost("/api/employees", (Employee e, HttpContext c) =>
         var ex = d.Employees.FirstOrDefault(x => x.Id == e.Id);
         if (ex != null) return Err($"هذا الكود مسجل مسبقاً باسم: {ex.Name}", 409);
         var n = new Employee { Id = e.Id };
-        FillEmp(n, e, Auth.Can(Cur(c).Role, "salary"));
+        FillEmp(n, e, Auth.CanU(Cur(c), "salary"));
+        if (Cur(c).Role != "admin" && !string.IsNullOrEmpty(Cur(c).Branch)) n.Branch = Cur(c).Branch;
         n.Incomplete = false;
         d.Employees.Add(n);
         store.Audit(Cur(c).Username, "إضافة موظف", $"{n.Id} - {n.Name}");
@@ -179,7 +197,9 @@ Req(app.MapPut("/api/employees/{id}", (string id, Employee e, HttpContext c) => 
     if (ex == null) return Err("الموظف غير موجود", 404);
     if (string.IsNullOrWhiteSpace(e.Name)) return Err("الاسم مطلوب");
     var oldName = ex.Name;
-    FillEmp(ex, e, Auth.Can(Cur(c).Role, "salary"));
+    if (!SeesEmp(Cur(c), ex)) return Err("هذا الموظف في فرع آخر", 403);
+    FillEmp(ex, e, Auth.CanU(Cur(c), "salary"));
+    if (Cur(c).Role != "admin" && !string.IsNullOrEmpty(Cur(c).Branch)) ex.Branch = Cur(c).Branch;
     if (oldName != ex.Name) foreach (var a in d.Attendance.Where(a => a.EmpId == id)) a.EmpName = ex.Name;
     foreach (var a in d.Attendance.Where(a => a.EmpId == id)) a.Job = ex.Job;
     store.Audit(Cur(c).Username, "تعديل موظف", $"{id} - {ex.Name}");
@@ -253,16 +273,32 @@ void NormAtt(Att a)
     Engine.Recalc(a);
 }
 
-app.MapGet("/api/attendance", (string emp, string from, string to, int? limit) => store.Read(d =>
+app.MapGet("/api/attendance", (string emp, string from, string to, int? limit, HttpContext c) => RS(c, d =>
     Engine.Filter(d, emp, from, to).OrderByDescending(a => a.Date).ThenBy(a => a.EmpId).Take(limit ?? 1000).ToList()));
 
-Req(app.MapPost("/api/attendance", (Att a, HttpContext c) => store.Write(d =>
+Req(app.MapPost("/api/attendance", (Att a, bool? sync, HttpContext c) => store.Write(d =>
 {
     var e = d.Employees.FirstOrDefault(x => x.Id == (a.EmpId ?? "").Trim());
     if (e == null) return Err("اختر موظفاً صحيحاً");
+    if (!SeesEmp(Cur(c), e)) return Err("هذا الموظف في فرع آخر", 403);
     a.EmpId = e.Id; a.EmpName = e.Name; a.Job = e.Job;
     var m = CheckAtt(d, a); if (m != "") return Err(m);
-    if (d.Attendance.Any(x => x.EmpId == a.EmpId && x.Date == a.Date)) return Err($"هذا الموظف مسجل بالفعل في {a.Date} ولا يمكن تكراره. استخدم تعديل الحضور.", 409);
+    var dup = d.Attendance.FirstOrDefault(x => x.EmpId == a.EmpId && x.Date == a.Date);
+    if (dup != null)
+    {
+        // مزامنة من الموبايل بحساب مدير: التعديل يتطبق على السجل الموجود بدل ما يترفض
+        if (sync == true && Cur(c).Role == "admin")
+        {
+            RevertLeave(d, dup);
+            dup.BaseHours = a.BaseHours; dup.In = a.In; dup.Out = a.Out; dup.LeaveType = a.LeaveType; dup.Notes = a.Notes;
+            dup.AbsPerm = a.AbsPerm; dup.AbsUnperm = a.AbsUnperm; dup.NextDay = a.NextDay; dup.Holiday = a.Holiday;
+            NormAtt(dup);
+            var w2 = ApplyLeave(d, dup);
+            store.Audit(Cur(c).Username, "تعديل حضور (مزامنة)", $"{dup.EmpId} - {dup.EmpName} - {dup.Date}");
+            return Results.Ok(new { record = dup, warning = w2, balance = new { e.AnnualLeave, e.CompBalance } });
+        }
+        return Err($"هذا الموظف مسجل بالفعل في {a.Date} ولا يمكن تكراره. استخدم تعديل الحضور.", 409);
+    }
     a.Key = Guid.NewGuid().ToString("N");
     if (string.IsNullOrWhiteSpace(a.Holiday) && Engine.HolidayName(d, a.Date, out var hn)) a.Holiday = hn;
     NormAtt(a);
@@ -273,10 +309,11 @@ Req(app.MapPost("/api/attendance", (Att a, HttpContext c) => store.Write(d =>
     return Results.Ok(new { record = a, warning = warn, balance = new { e.AnnualLeave, e.CompBalance } });
 })), "attendance.write");
 
-Req(app.MapPut("/api/attendance/{key}", (string key, Att n, HttpContext c) => store.Write(d =>
+Req(app.MapPut("/api/attendance/{key}", (string key, Att n, bool? sync, HttpContext c) => store.Write(d =>
 {
     var a = d.Attendance.FirstOrDefault(x => x.Key == key);
-    if (a == null) return Err("السجل غير موجود", 404);
+    if (a == null) return sync == true ? Results.Ok() : Err("السجل غير موجود", 404);
+    { var ae = d.Employees.FirstOrDefault(x => x.Id == a.EmpId); if (ae != null && !SeesEmp(Cur(c), ae)) return Err("هذا السجل في فرع آخر", 403); }
     if (Locked(d, a.Date)) return Err($"هذه الفترة مقفلة (حتى {d.Settings.LockedUntil}).", 403);
     RevertLeave(d, a);
     a.Date = string.IsNullOrWhiteSpace(n.Date) ? a.Date : n.Date;
@@ -291,10 +328,11 @@ Req(app.MapPut("/api/attendance/{key}", (string key, Att n, HttpContext c) => st
     return Results.Ok(new { record = a, warning = warn });
 })), "attendance.write");
 
-Req(app.MapDelete("/api/attendance/{key}", (string key, HttpContext c) => store.Write(d =>
+Req(app.MapDelete("/api/attendance/{key}", (string key, bool? sync, HttpContext c) => store.Write(d =>
 {
     var a = d.Attendance.FirstOrDefault(x => x.Key == key);
-    if (a == null) return Err("السجل غير موجود", 404);
+    if (a == null) return sync == true ? Results.Ok() : Err("السجل غير موجود", 404);
+    { var ae = d.Employees.FirstOrDefault(x => x.Id == a.EmpId); if (ae != null && !SeesEmp(Cur(c), ae)) return Err("هذا السجل في فرع آخر", 403); }
     if (Locked(d, a.Date)) return Err($"هذه الفترة مقفلة (حتى {d.Settings.LockedUntil}).", 403);
     RevertLeave(d, a);
     d.Attendance.Remove(a);
@@ -321,7 +359,7 @@ Req(app.MapPost("/api/attendance/clear", (ClearIn b, HttpContext c) =>
 }), "*");
 
 // ---------------------------------------------------------------- التقارير
-app.MapGet("/api/report/summary", (string emp, string from, string to) => store.Read(d =>
+app.MapGet("/api/report/summary", (string emp, string from, string to, HttpContext c) => RS(c, d =>
 {
     var rows = Engine.Summary(d, emp, from, to);
     return new { rows, from, to };
@@ -329,8 +367,8 @@ app.MapGet("/api/report/summary", (string emp, string from, string to) => store.
 
 app.MapGet("/api/report/detail", (string emp, string from, string to, HttpContext c) =>
 {
-    var can = Auth.Can(Cur(c).Role, "salary");
-    return store.Read(d =>
+    var can = Auth.CanU(Cur(c), "salary");
+    return RS(c, d =>
     {
         var ids = Engine.Filter(d, emp, from, to).Select(a => a.EmpId).Distinct().ToList();
         var list = ids.Select(id =>
@@ -343,7 +381,7 @@ app.MapGet("/api/report/detail", (string emp, string from, string to, HttpContex
     });
 });
 
-Req(app.MapGet("/api/report/payroll", (string emp, string from, string to) => store.Read(d =>
+Req(app.MapGet("/api/report/payroll", (string emp, string from, string to, HttpContext c) => RS(c, d =>
 {
     if (Engine.D(from) == null || Engine.D(to) == null) return Results.BadRequest(new { error = "حدد بداية ونهاية الفترة" });
     var ids = Engine.Filter(d, emp, from, to).Select(a => a.EmpId).Distinct().ToList();
@@ -412,7 +450,7 @@ Req(app.MapDelete("/api/tips/{id}", (string id, HttpContext c) => store.Write(d 
 })), "tips.write");
 
 // ---------------------------------------------------------------- جدول الشيفتات
-app.MapPost("/api/schedule", (SchedIn s) => store.Read(d =>
+app.MapPost("/api/schedule", (SchedIn s, HttpContext c) => RS(c, d =>
 {
     var start = Engine.D(s.WeekStart);
     if (start == null) return Results.BadRequest(new { error = "حدد تاريخ بداية الأسبوع" });
@@ -481,7 +519,7 @@ Req(app.MapDelete("/api/evals/{id}", (string id, HttpContext c) => store.Write(d
 })), "*");
 
 // ---------------------------------------------------------------- المستخدمون / السجل / النسخ الاحتياطي
-Req(app.MapGet("/api/users", () => store.Read(d => d.Users.Select(u => new { u.Username, u.Name, u.Role, u.Active }).ToList())), "*");
+Req(app.MapGet("/api/users", () => store.Read(d => d.Users.Select(u => new { u.Username, u.Name, u.Role, u.Active, u.Branch, u.Perms }).ToList())), "*");
 
 Req(app.MapPost("/api/users", (UserIn u, HttpContext c) => store.Write(d =>
 {
@@ -489,7 +527,7 @@ Req(app.MapPost("/api/users", (UserIn u, HttpContext c) => store.Write(d =>
     if (!Auth.Roles.ContainsKey(u.Role ?? "")) return Err("الصلاحية غير صحيحة");
     if (d.Users.Any(x => x.Username.Equals(u.Username.Trim(), StringComparison.OrdinalIgnoreCase))) return Err("اسم المستخدم موجود", 409);
     var (salt, hash) = Auth.Hash(u.Password);
-    d.Users.Add(new User { Username = u.Username.Trim(), Name = string.IsNullOrWhiteSpace(u.Name) ? u.Username.Trim() : u.Name.Trim(), Role = u.Role, Salt = salt, Hash = hash });
+    d.Users.Add(new User { Username = u.Username.Trim(), Name = string.IsNullOrWhiteSpace(u.Name) ? u.Username.Trim() : u.Name.Trim(), Role = u.Role, Perms = u.Perms ?? new(), Branch = u.Branch ?? "", Salt = salt, Hash = hash });
     store.Audit(Cur(c).Username, "إضافة مستخدم", $"{u.Username} ({u.Role})");
     return Results.Ok();
 })), "*");
@@ -500,7 +538,9 @@ Req(app.MapPut("/api/users/{name}", (string name, UserIn u, HttpContext c) => st
     if (u.Role != null && !Auth.Roles.ContainsKey(u.Role)) return Err("الصلاحية غير صحيحة");
     var newRole = u.Role ?? x.Role; var newActive = u.Active ?? x.Active;
     if (x.Role == "admin" && (newRole != "admin" || !newActive) && d.Users.Count(v => v.Role == "admin" && v.Active) <= 1) return Err("لا يمكن إزالة آخر مدير");
-    x.Role = newRole; x.Active = newActive; if (!string.IsNullOrWhiteSpace(u.Name)) x.Name = u.Name.Trim();
+    x.Role = newRole; x.Active = newActive;
+    if (u.Perms != null) x.Perms = u.Perms;
+    if (u.Branch != null) x.Branch = u.Branch; if (!string.IsNullOrWhiteSpace(u.Name)) x.Name = u.Name.Trim();
     if (!string.IsNullOrEmpty(u.Password)) { if (u.Password.Length < 6) return Err("كلمة السر 6 أحرف على الأقل"); (x.Salt, x.Hash) = Auth.Hash(u.Password); }
     store.Audit(Cur(c).Username, "تعديل مستخدم", name);
     return Results.Ok();
@@ -543,8 +583,8 @@ app.MapGet("/api/sync/version", () => store.Read(d => new { version = d.Version 
 
 app.MapGet("/api/sync/snapshot", (HttpContext c) =>
 {
-    var canSal = Auth.Can(Cur(c).Role, "salary");
-    return store.Read(d => new
+    var canSal = Auth.CanU(Cur(c), "salary");
+    return RS(c, d => new
     {
         version = d.Version,
         serverTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
@@ -561,18 +601,35 @@ app.MapGet("/api/sync/snapshot", (HttpContext c) =>
     });
 });
 
+// ---------------------------------------------------------------- رصيد الإجازات بالتفصيل
+app.MapGet("/api/leave/{id}", (string id, HttpContext c) => RS(c, d =>
+{
+    var e = d.Employees.FirstOrDefault(x => x.Id == id);
+    if (e == null) return Results.NotFound();
+    var mv = new List<(string date, object item)>();
+    foreach (var a in d.Attendance.Where(a => a.EmpId == id && a.Deducted != ""))
+        mv.Add((a.Date, new { date = a.Date, type = a.Deducted == "annual" ? "خصم من رصيد الإجازات السنوية" : "خصم من رصيد الإجازات البديلة", delta = -1, note = a.Notes }));
+    foreach (var x in d.Decisions.Where(x => x.EmpId == id))
+    {
+        if (x.AppliedComp > 0) mv.Add((x.To, new { date = x.To, type = "إضافة إجازة بديلة (عن عطلة رسمية)", delta = (double)x.AppliedComp, note = x.Note }));
+        if (x.AppliedCarry > 0) mv.Add((x.To, new { date = x.To, type = "ترحيل إجازات أسبوعية", delta = (double)x.AppliedCarry, note = x.Note }));
+    }
+    return Results.Ok(new { id = e.Id, name = e.Name, annual = e.AnnualLeave, comp = e.CompBalance, carry = e.CarryBalance,
+        movements = mv.OrderByDescending(t => t.date).Select(t => t.item).ToList() });
+}));
+
 // ---------------------------------------------------------------- التصدير إلى إكسيل
 IResult Xl(XlsxBook b, string name) => Results.File(b.ToBytes(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name);
 
-app.MapGet("/api/export/summary.xlsx", (string emp, string from, string to) => store.Read(d => Xl(Exports.Summary(d, emp, from, to), $"Monthly_Summary_{DateTime.Now:yyyyMMdd_HHmm}.xlsx")));
-app.MapGet("/api/export/detail.xlsx", (string emp, string from, string to) => store.Read(d => Xl(Exports.Detail(d, emp, from, to), $"Attendance_Detail_{DateTime.Now:yyyyMMdd_HHmm}.xlsx")));
-Req(app.MapGet("/api/export/payroll.xlsx", (string emp, string from, string to) => store.Read(d => Xl(Exports.PayrollBook(d, emp, from, to), $"Payroll_{DateTime.Now:yyyyMMdd_HHmm}.xlsx"))), "salary");
+app.MapGet("/api/export/summary.xlsx", (string emp, string from, string to, HttpContext c) => RS(c, d => Xl(Exports.Summary(d, emp, from, to), $"Monthly_Summary_{DateTime.Now:yyyyMMdd_HHmm}.xlsx")));
+app.MapGet("/api/export/detail.xlsx", (string emp, string from, string to, HttpContext c) => RS(c, d => Xl(Exports.Detail(d, emp, from, to), $"Attendance_Detail_{DateTime.Now:yyyyMMdd_HHmm}.xlsx")));
+Req(app.MapGet("/api/export/payroll.xlsx", (string emp, string from, string to, HttpContext c) => RS(c, d => Xl(Exports.PayrollBook(d, emp, from, to), $"Payroll_{DateTime.Now:yyyyMMdd_HHmm}.xlsx"))), "salary");
 app.MapGet("/api/export/tips/{id}.xlsx", (string id) => store.Read(d =>
 {
     var t = d.Tips.FirstOrDefault(x => x.Id == id);
     return t == null ? Results.NotFound() : Xl(Exports.Tips(d, t), $"Tips_{t.From}_{t.To}.xlsx");
 }));
-app.MapPost("/api/export/schedule.xlsx", (SchedIn s) => store.Read(d => Xl(Exports.Schedule(d, s), $"Schedule_{s.WeekStart}.xlsx")));
+app.MapPost("/api/export/schedule.xlsx", (SchedIn s, HttpContext c) => RS(c, d => Xl(Exports.Schedule(d, s), $"Schedule_{s.WeekStart}.xlsx")));
 
 // ---------------------------------------------------------------- نسخ احتياطي يومي تلقائي
 var timer = new Timer(_ =>
@@ -603,7 +660,7 @@ if (OperatingSystem.IsWindows() && !args.Contains("--no-browser"))
 app.Run();
 
 // ---------------------------------------------------------------- نماذج الطلبات
-public class UserIn { public string Username { get; set; } public string Name { get; set; } public string Password { get; set; } public string Role { get; set; } public bool? Active { get; set; } }
+public class UserIn { public List<string> Perms { get; set; } public string Branch { get; set; } public string Username { get; set; } public string Name { get; set; } public string Password { get; set; } public string Role { get; set; } public bool? Active { get; set; } }
 public class LoginIn { public string Username { get; set; } public string Password { get; set; } }
 public class PassIn { public string Old { get; set; } public string New { get; set; } }
 public class ClearIn { public string Mode { get; set; } = "month"; public int Month { get; set; } public int Year { get; set; } }
