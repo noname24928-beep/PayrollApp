@@ -199,11 +199,11 @@ function syncClick(){
 Off.onStatus(st => {
   const b = document.getElementById('syncBadge'); if (!b) return;
   let t, bg = 'rgba(255,255,255,.15)';
-  if (st.needLogin) { t = '🔑 سجّل الدخول للمزامنة'; bg = '#8A5A00'; }
+  if (st.needLogin) { t = '🔑 سجّل دخول عشان نزامن'; bg = '#8A5A00'; }
   else if (!st.hasData) { t = '—'; }
-  else if (!st.online) { t = '⚫ بدون اتصال' + (st.pending ? ' · ' + st.pending + ' بانتظار' : ''); bg = '#6B4E00'; }
-  else if (st.pending) { t = '⏳ جاري المزامنة (' + st.pending + ')'; }
-  else { t = '🟢 متصل'; }
+  else if (!st.online) { t = '⚫ مفيش نت، ولا يهمك 😎' + (st.pending ? ' · ' + st.pending + ' بانتظار' : ''); bg = '#6B4E00'; }
+  else if (st.pending) { t = '⏳ بنزامن (' + st.pending + ')'; }
+  else { t = '🟢 متصل وجاهز'; }
   if (st.conflicts) t += ' · ⚠ ' + st.conflicts;
   b.textContent = t; b.style.background = bg;
 });
@@ -233,7 +233,7 @@ async function init(){
   setupMode = st.setupNeeded;
   $('#loginTitle').textContent = setupMode ? 'إعداد أول مرة: إنشاء حساب المدير' : 'تسجيل الدخول';
   $('#lnLbl').classList.toggle('hide', !setupMode);
-  $('#lbtn').textContent = setupMode ? 'إنشاء الحساب' : 'دخول';
+  $('#lbtn').textContent = setupMode ? 'إنشاء الحساب' : 'يلا ندخل 🚀';
   try { const b = await api('GET','/api/bootstrap'); startApp(b); } catch { showLogin(); }
 }
 async function doLogin(){
@@ -251,6 +251,8 @@ function can(p){ return ME && (ME.perms.includes('*') || ME.perms.includes(p)); 
 // ---------------------------------------------------------------- الفروع
 let CUR_BRANCH = '';
 const pad2 = n => String(n).padStart(2,'0');
+function dayNum(v){ v = Number(v) || 0; return Number.isInteger(v) ? String(v) : v.toFixed(1); }
+
 function branchesList(){ return [...new Set(EMPS.map(e => e.branch).filter(Boolean))].sort(); }
 function inBr(id){ if (!CUR_BRANCH) return true; const e = EMPS.find(x => x.id === id); return !!e && e.branch === CUR_BRANCH; }
 function branchOpts(sel){ return `<option value="">— كل الفروع —</option>` + branchesList().map(b => `<option ${b===sel?'selected':''}>${esc(b)}</option>`).join(''); }
@@ -260,7 +262,7 @@ function renderBranchSel(){
   sel.style.display = '';
   sel.innerHTML = `<option value="">كل الفروع</option>` + branchesList().map(b => `<option value="${esc(b)}" ${b===CUR_BRANCH?'selected':''}>${esc(b)}</option>`).join('');
 }
-function setBranch(v){ CUR_BRANCH = v; try { localStorage.setItem('pay-branch', v); } catch (e) {} go(curTab); }
+function setBranch(v){ CUR_BRANCH = v; try { sessionStorage.setItem('pay-branch', v); } catch (e) {} go(curTab); }
 
 // ---------------------------------------------------------------- التنبيه: حضور ناقص (١ ص لامبارح، ١٠ ص لليوم)
 let ALERT_TIMER = null;
@@ -278,8 +280,8 @@ async function checkAlerts(){
   try {
     const miss = await missingFor(target);
     if (!miss.length) return;
-    showAlertBanner(`حضور ناقص ليوم ${target}: ${miss.length} موظف`, miss);
-    if ('Notification' in window && Notification.permission === 'granted') new Notification('سابليكو - حضور ناقص', { body: `${miss.length} موظف ماتسجلش ليوم ${target}` });
+    showAlertBanner(`⏰ فيه ${miss.length} موظف لسه متسجلش حضوره ليوم ${target} 😴`, miss);
+    if ('Notification' in window && Notification.permission === 'granted') new Notification('سابليكو 👀 حضور ناقص', { body: `${miss.length} موظف بدون تسجيل حضور ليوم ${target}` });
   } catch (e) { }
 }
 async function missingFor(date){
@@ -302,11 +304,11 @@ function askNotif(){ if (!('Notification' in window)) { alert('المتصفح د
   Notification.requestPermission().then(p => alert(p === 'granted' ? 'تم السماح بالإشعارات' : 'الإشعارات مش مسموحة')); }
 function alertsCard(){
   const t = (SET.alertTimes && SET.alertTimes.length) ? SET.alertTimes : ['01:00','10:00'];
-  return `<div class="card"><h2>التنبيهات والنسخ الاحتياطي</h2>
+  return `<div class="card"><h2>التنبيهات والنسخ الاحتياطي 🛟</h2>
    <label><span><input type="checkbox" id="alOn" ${SET.alertsOn!==false?'checked':''}> تنبيه الحضور الناقص</span></label>
    <div class="grid" style="margin-top:10px"><label>التنبيه الأول (بيراجع حضور امبارح)<input type="time" id="alT1" value="${t[0]}"></label>
      <label>التنبيه التاني (بيراجع حضور النهارده)<input type="time" id="alT2" value="${t[1]||'10:00'}"></label></div>
-   <div class="muted" style="margin:6px 0 10px">التنبيه بيظهر أعلى الشاشة على الموبايل والكمبيوتر وانتي فاتحة البرنامج.</div>
+   <div class="muted" style="margin:6px 0 10px">التنبيه بيظهر أعلى الشاشة على الموبايل والكمبيوتر طول ما البرنامج مفتوح.</div>
    <div class="row"><button class="b g" onclick="askNotif()">🔔 السماح بإشعارات المتصفح</button><button class="b" onclick="saveAlerts()">حفظ التنبيهات</button></div>
    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
    <label>مجلد النسخ الاحتياطي على الكمبيوتر<input id="bkFolder" value="${esc(SET.backupFolder||'')}" style="min-width:320px" placeholder="مجلد جوه Google Drive for Desktop"></label>
@@ -316,7 +318,7 @@ function alertsCard(){
 async function saveAlerts(){
   try {
     SET = await api('PUT', '/api/settings', { ...SET, alertsOn: $('#alOn').checked, alertTimes: [$('#alT1').value || '01:00', $('#alT2').value || '10:00'], backupFolder: $('#bkFolder').value.trim() });
-    alert('تم الحفظ');
+    alert('تمام، اتحفظ ✨');
   } catch (e) { alert(e.message); }
 }
 
@@ -324,18 +326,18 @@ async function saveAlerts(){
 async function viewLeave(){
   const list = EMPS.filter(e => inBr(e.id));
   $('#app').innerHTML = `<div class="card"><h2>رصيد الإجازات</h2>
-   <div class="muted">الرصيد الحالي لكل موظف. اضغطي «السجل» عشان تشوفي كل حركة: اتخصمت إمتى، ولأي سبب، واتضافت إمتى.</div>
+   <div class="muted">مين عنده إجازات يتباهى بيها 😎 اضغط «السجل» وشوف كل حركة: اتخصمت إمتى، ولأي سبب، واتضافت إمتى.</div>
    <div class="wrap" style="margin-top:10px"><table><thead><tr><th>الكود</th><th>الاسم</th><th>سنوي</th><th>بديل</th><th>مرحّل (أسبوعية)</th><th></th></tr></thead><tbody>
-   ${list.map(e => `<tr><td>${esc(e.id)}</td><td style="text-align:right">${esc(e.name)}</td><td><b>${fmt(e.annualLeave,1)}</b></td><td><b>${fmt(e.compBalance,1)}</b></td><td><b>${fmt(e.carryBalance,1)}</b></td><td><button class="b g" onclick="leaveLog('${esc(e.id)}')">السجل</button></td></tr>`).join('') || '<tr><td colspan=6>لا يوجد موظفين</td></tr>'}
+   ${list.map(e => `<tr><td>${esc(e.id)}</td><td style="text-align:right">${esc(e.name)}</td><td><b>${dayNum(e.annualLeave)}</b></td><td><b>${dayNum(e.compBalance)}</b></td><td><b>${dayNum(e.carryBalance)}</b></td><td><button class="b g" onclick="leaveLog('${esc(e.id)}')">السجل</button></td></tr>`).join('') || '<tr><td colspan=6>مفيش موظفين لسه، ضيف أول واحد 😉</td></tr>'}
    </tbody></table></div></div>`;
 }
 async function leaveLog(id){
   const r = await api('GET', '/api/leave/' + encodeURIComponent(id));
   dlg.showModal();
   $('#dlgBody').innerHTML = `<h2>${esc(r.name)}</h2>
-   <div class="grid"><div class="card" style="margin:0"><div class="muted">سنوي</div><h2 style="font-size:24px">${fmt(r.annual,1)}</h2></div>
-     <div class="card" style="margin:0"><div class="muted">بديل</div><h2 style="font-size:24px">${fmt(r.comp,1)}</h2></div>
-     <div class="card" style="margin:0"><div class="muted">مرحّل</div><h2 style="font-size:24px">${fmt(r.carry,1)}</h2></div></div>
+   <div class="grid"><div class="card" style="margin:0"><div class="muted">سنوي</div><h2 style="font-size:24px">${dayNum(r.annual)}</h2></div>
+     <div class="card" style="margin:0"><div class="muted">بديل</div><h2 style="font-size:24px">${dayNum(r.comp)}</h2></div>
+     <div class="card" style="margin:0"><div class="muted">مرحّل</div><h2 style="font-size:24px">${dayNum(r.carry)}</h2></div></div>
    <h3 style="margin:14px 0 6px">الحركات</h3>
    <div class="wrap" style="max-height:40vh"><table><thead><tr><th>التاريخ</th><th>الحركة</th><th>المقدار</th><th>ملاحظة</th></tr></thead><tbody>
    ${r.movements.map(m => `<tr><td>${m.date}</td><td style="text-align:right">${esc(m.type)}</td><td style="color:${m.delta<0?'#B91C1C':'#15803D'}"><b>${m.delta>0?'+':''}${m.delta}</b></td><td style="text-align:right">${esc(m.note||'')}</td></tr>`).join('') || '<tr><td colspan=4>لا توجد حركات</td></tr>'}
@@ -350,7 +352,7 @@ function permEdit(name){
   const u = (window._users || []).find(x => x.username === name); if (!u) return;
   dlg.showModal();
   $('#dlgBody').innerHTML = `<h2>صلاحيات: ${esc(u.name || name)}</h2>
-   <div class="muted">الدور الأساسي: ${esc(u.role)}. علّمي الصلاحيات اللي تحبيها بالظبط. لو مفيش أي علامة، الصلاحيات بتتبع الدور الأساسي.</div>
+   <div class="muted">الدور الأساسي: ${esc(u.role)}. اختار اللي يقدر يعمله في البرنامج 🔐 لو مفيش أي علامة، الصلاحيات بتتبع الدور الأساسي.</div>
    <div class="row" style="margin-top:8px"><label style="flex:1">الفرع اللي يشوفه ويسجل فيه<select id="peBr">${branchOpts(u.branch||'')}</select></label></div>
    <div class="grid" style="margin-top:8px">${PERM_LIST.map(([k,l]) => `<label><span><input type="checkbox" class="pe" value="${k}" ${(u.perms && u.perms.includes(k))?'checked':''}> ${l}</span></label>`).join('')}</div>
    <div id="msg"></div>
@@ -411,9 +413,9 @@ async function sharePdf(id){
 async function startApp(b){
   ME = b.user; SET = b.settings; HOL = b.holidays; LEAVES = b.leaveTypes;
   $('#login').classList.add('hide'); $('#app').classList.remove('hide'); $('#nav').classList.remove('hide'); $('#outBtn').style.display='';
-  $('#who').textContent = `${ME.name} (${ME.role})`;
+  $('#who').textContent = `أهلاً يا ${ME.name} 👋`;
   try { await loadEmps(); } catch (e) { alert('تعذر تحميل البيانات: ' + e.message); }
-  CUR_BRANCH = ME.role === 'admin' ? (localStorage.getItem('pay-branch') || '') : (ME.branch || '');
+  CUR_BRANCH = ME.role === 'admin' ? (sessionStorage.getItem('pay-branch') || '') : (ME.branch || '');
   renderBranchSel(); startAlerts();
   $('#nav').innerHTML = TABS.filter(t=>t[2]==='view' || can(t[2]) || t[2]==='*'&&ME.role==='admin' || (t[0]==='attendance'&&can('attendance.write'))).map(t=>`<button data-t="${t[0]}">${t[1]}</button>`).join('');
   $('#nav').onclick = e => { if (e.target.dataset.t) go(e.target.dataset.t); };
@@ -427,7 +429,7 @@ function go(t){
 
 
 function printSections(title, sub, sections){
-  const body = sections.map(sec => `${sec.title ? `<h3>${esc(sec.title)}</h3>` : ''}<table><thead><tr>${sec.headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${sec.rows.map(r => Array.isArray(r) ? `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>` : r.gh !== undefined ? `<tr class="gh"><td colspan="${sec.headers.length}">${esc(r.gh)}</td></tr>` : `<tr class="tt"><td colspan="${sec.headers.length}">${esc(r.tt)}</td></tr>`).join('') || `<tr><td colspan="${sec.headers.length}">لا توجد بيانات</td></tr>`}</tbody></table>`).join('<div class="pb"></div>');
+  const body = sections.map(sec => `${sec.title ? `<h3>${esc(sec.title)}</h3>` : ''}<table><thead><tr>${sec.headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${sec.rows.map(r => Array.isArray(r) ? `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>` : r.gh !== undefined ? `<tr class="gh"><td colspan="${sec.headers.length}">${esc(r.gh)}</td></tr>` : `<tr class="tt"><td colspan="${sec.headers.length}">${esc(r.tt)}</td></tr>`).join('') || `<tr><td colspan="${sec.headers.length}">مفيش بيانات هنا لسه 🤷</td></tr>`}</tbody></table>`).join('<div class="pb"></div>');
   const w = window.open('', '_blank');
   if (!w) { alert('اسمح للنوافذ المنبثقة عشان الطباعة'); return; }
   w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
@@ -633,7 +635,7 @@ const THEMES = [
 function applyTheme(id){ document.documentElement.dataset.theme = id; try{ localStorage.setItem('pay-theme', id); }catch(e){} }
 function themeCard(){
   const cur = document.documentElement.dataset.theme || 'teal';
-  return `<div class="card"><h2>الثيم والتصميم</h2><div class="muted" style="margin-bottom:10px">اختاري الشكل اللي يعجبك. الاختيار بيتطبق على الموبايل والكمبيوتر كل واحد على حدة.</div>
+  return `<div class="card"><h2>الثيم والتصميم</h2><div class="muted" style="margin-bottom:10px">اختار الشكل اللي يعجبك. الاختيار بيتطبق على الموبايل والكمبيوتر كل واحد على حدة.</div>
    <div class="themes">${THEMES.map(t => `<button class="theme-card ${t.id===cur?'on':''}" onclick="applyTheme('${t.id}');viewSettings()">
      <div class="sw">${t.c.map(c=>`<i style="background:${c}"></i>`).join('')}</div>${t.name}</button>`).join('')}</div></div>`;
 }
@@ -656,7 +658,7 @@ function radioToggle(){
   radioA.play().then(() => { radioLoading = false; }).catch(e => {
     radioLoading = false; setRadioBtn(false);
     if (e && e.name !== 'AbortError') {
-      if (confirm('التشغيل المباشر من داخل البرنامج مش متاح للرابط ده.\n\nتفتحي صفحة الإذاعة في تبويب جديد عشان تضغطي بلاي من هناك؟'))
+      if (confirm('التشغيل المباشر من داخل البرنامج مش متاح للرابط ده.\n\nتفتح صفحة الإذاعة في تبويب جديد عشان تضغط بلاي من هناك؟'))
         window.open(url, '_blank', 'noopener');
     }
   });
@@ -670,12 +672,12 @@ function radioCard(){
 // ---------------------------------------------------------------- المزامنة اليدوية
 let curTab = 'attendance';
 async function manualSync(){
-  const b = document.getElementById('syncNow'); if (b) { b.disabled = true; b.textContent = '⏳ مزامنة…'; }
+  const b = document.getElementById('syncNow'); if (b) { b.disabled = true; b.textContent = '⏳ بنزامن...'; }
   try {
     await Off.syncNow();
     const st = Off.status();
-    if (st.needLogin) alert('انتهت جلسة الاتصال. سجّلي خروج ودخول وانتي متصلة.');
-    else if (!st.online) alert('مفيش اتصال بالكمبيوتر دلوقتي. التغييرات محفوظة عندك وهتتزامن لما يتوصل.');
+    if (st.needLogin) alert('انتهت جلسة الاتصال. سجّل خروج ودخول وانت متصلة.');
+    else if (!st.online) alert('مفيش اتصال بالكمبيوتر دلوقتي 📡 كل تغييراتك محفوظة، وهتتزامن أول ما النت يرجع.');
     else go(curTab);
   } catch (e) { alert(e.message); }
   finally { if (b) { b.disabled = false; b.textContent = '🔄 مزامنة'; } }
@@ -692,7 +694,7 @@ async function showLastAtt(){
     const info = await api('GET', '/api/employee-info/' + encodeURIComponent(id));
     const last = info && info.lastDate;
     if (last && dEl) dEl.value = addDaysStr(last, 1);
-    if (el) el.textContent = last ? `آخر تسجيل حضور: ${last}  ·  التاريخ اتحط لليوم اللي بعده (تقدري تعدليه)` : 'لا يوجد تسجيل حضور لهذا الموظف بعد';
+    if (el) el.textContent = last ? `آخر مرة كان حاضر فيها: ${last}  ·  التاريخ اتحط لليوم اللي بعده (تقدر تعدله)` : 'لا يوجد تسجيل حضور لهذا الموظف بعد';
   } catch (e) { if (el) el.textContent = ''; }
 }
 function loadTess(){
@@ -700,7 +702,7 @@ function loadTess(){
   return new Promise((res, rej) => {
     const sc = document.createElement('script');
     sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-    sc.onload = res; sc.onerror = () => rej(new Error('لا يمكن تحميل مكتبة القراءة، تأكدي من الإنترنت'));
+    sc.onload = res; sc.onerror = () => rej(new Error('لا يمكن تحميل مكتبة القراءة، تأكد من الإنترنت'));
     document.head.appendChild(sc);
   });
 }
@@ -750,10 +752,10 @@ async function camFile(inp){
     await loadTess();
     text = await ocrBest(f);
   } catch (e) {
-    $('#ocrMsg').textContent = 'تعذرت القراءة التلقائية (تأكدي من الإنترنت أول مرة). تقدري تضيفي الصفوف يدوياً.';
+    $('#ocrMsg').textContent = 'تعذرت القراءة التلقائية (تأكد من الإنترنت أول مرة). تقدر تضيف الصفوف يدوياً.';
   }
   const rows = parseSheetText(text);
-  $('#ocrMsg').textContent = rows.length ? `اتقرا ${rows.length} صف. راجعي كل صف وصححي اللي غلط قبل التسجيل.` : 'مقدرناش نقرا صفوف من الصورة. اضغطي "إضافة صف" واكتبي البيانات يدوياً.';
+  $('#ocrMsg').textContent = rows.length ? `اتقرا ${rows.length} صف. راجع كل صف وصحح اللي غلط قبل التسجيل.` : 'مقدرناش نقرا صفوف من الصورة. اضغط "إضافة صف" واكتب البيانات يدوياً.';
   showSheetReview(rows, f);
 }
 function parseSheetText(text){
@@ -785,7 +787,7 @@ function parseSheetText(text){
     }
     const words = t.replace(/\d+|[:.\/\-]/g, ' ').replace(/(^|\s)(ص|م)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
     const leave = /إجاز|اجاز/.test(words);
-    rows.push({ date, in: times[0] || '', out: times[1] || '', leave: false, notes: (leave ? 'إجازة (اختاري الحالة) ' : '') + (leave ? words.replace(/إجازة|اجازة/g, '').trim() : words).slice(0, 150), include: true });
+    rows.push({ date, in: times[0] || '', out: times[1] || '', leave: false, notes: (leave ? 'إجازة (اختار الحالة) ' : '') + (leave ? words.replace(/إجازة|اجازة/g, '').trim() : words).slice(0, 150), include: true });
   }
   return rows;
 }
@@ -793,13 +795,13 @@ function showSheetReview(rows, file){
   const emp = $('#aEmp') ? $('#aEmp').value : '';
   const leaves = ['','إجازة أسبوعية','من رصيد الإجازات','إجازة مرضي','إجازة عارضة','عطلة رسمية','إجازة بديلة'];
   dlg.showModal();
-  $('#dlgBody').innerHTML = `<h2>مراجعة قبل التسجيل</h2>
+  $('#dlgBody').innerHTML = `<h2>راجع قبل ما نسجّل 🧐</h2>
    <div class="row"><label style="flex:1">الموظف<select id="rvEmp">${empOpts(emp)}</select></label>
      <label><span><input type="checkbox" id="rvNext"> انصراف ثاني يوم (لكل الصفوف)</span></label></div>
    <div class="wrap" style="max-height:52vh;margin-top:8px"><table id="rvTable"><thead><tr><th>✓</th><th>التاريخ</th><th>الحضور</th><th>الانصراف</th><th>الحالة</th><th>ملاحظات</th><th></th></tr></thead><tbody id="rvBody"></tbody></table></div>
    <div class="row" style="margin-top:10px"><button class="b g" onclick="rvAddRow()">+ إضافة صف</button></div>
    <div id="msg"></div>
-   <div class="row" style="margin-top:12px"><button class="b" onclick="rvConfirm()">تأكيد وتسجيل المحدد</button><button class="b g" onclick="dlg.close()">إلغاء</button></div>`;
+   <div class="row" style="margin-top:12px"><button class="b" onclick="rvConfirm()">يلا سجّل المختار ✅</button><button class="b g" onclick="dlg.close()">إلغاء</button></div>`;
   window._rvRows = rows.length ? rows : [];
   rvDraw();
 }
@@ -814,15 +816,15 @@ function rvDraw(){
     <td><select onchange="rvSet(${i},'leave',this.value)" style="min-width:150px">${leaves.map(l => `<option ${l===(r.leave||'')?'selected':''}>${l}</option>`).join('')}</select></td>
     <td><input value="${esc(r.notes)}" onchange="rvSet(${i},'notes',this.value)" style="min-width:180px"></td>
     <td><button class="b r" style="padding:6px 10px" onclick="rvDel(${i})">✕</button></td></tr>`).join('')
-    || '<tr><td colspan="7">لا توجد صفوف، اضغطي "إضافة صف"</td></tr>';
+    || '<tr><td colspan="7">مفيش صفوف لسه، ضيف صف ➕</td></tr>';
 }
 function rvSet(i, k, v){ window._rvRows[i][k] = v; }
 function rvDel(i){ window._rvRows.splice(i, 1); rvDraw(); }
 function rvAddRow(){ window._rvRows.push({ date: new Date().toISOString().slice(0,10), in:'', out:'', leave:'', notes:'', include:true }); rvDraw(); }
 async function rvConfirm(){
-  const empId = $('#rvEmp').value; if (!empId) { $('#msg').textContent = 'اختاري الموظف'; return; }
+  const empId = $('#rvEmp').value; if (!empId) { $('#msg').textContent = 'اختار الموظف'; return; }
   const list = (window._rvRows || []).filter(r => r.include);
-  if (!list.length) { $('#msg').textContent = 'اختاري صف واحد على الأقل'; return; }
+  if (!list.length) { $('#msg').textContent = 'اختار صف واحد على الأقل'; return; }
   const next = $('#rvNext').checked;
   let ok = 0; const fails = [];
   $('#msg').textContent = 'جاري التسجيل…';
@@ -834,19 +836,19 @@ async function rvConfirm(){
     } catch (e) { fails.push(`${r.date}: ${e.message}`); }
   }
   dlg.close();
-  alert(`تم تسجيل ${ok} صف` + (fails.length ? `\n\nما اتسجلش:\n${fails.join('\n')}` : ''));
+  alert(`اتسجّل ${ok} صف 🎉` + (fails.length ? `\n\nما اتسجلش:\n${fails.join('\n')}` : ''));
   viewAtt();
 }
 
 // ---------------------------------------------------------------- حذف الموظف
 async function empDelete(id, name){
-  if (!confirm(`حذف الموظف ${name}؟`)) return;
+  if (!confirm(`متأكد إنك عايز تحذف ${name}؟ 😬`)) return;
   try { await api('DELETE', `/api/employees/${encodeURIComponent(id)}`); }
   catch (e) {
     if (e.status !== 409) { alert(e.message); return; }
-    const typed = prompt(`${e.message}\n\nلو متأكدة، اكتبي اسم الموظف بالظبط (${name}) لحذفه مع سجلاته:`);
+    const typed = prompt(`${e.message}\n\nلو متأكدة، اكتب اسم الموظف بالظبط (${name}) لحذفه مع سجلاته:`);
     if (typed === null) return;
-    if (typed.trim() !== name.trim()) { alert('الاسم مش مطابق، اتلغى الحذف'); return; }
+    if (typed.trim() !== name.trim()) { alert('الاسم مش مطابق 😅 فالحذف اتلغى'); return; }
     try { await api('DELETE', `/api/employees/${encodeURIComponent(id)}?force=true`); }
     catch (e2) { alert(e2.message); return; }
   }
@@ -855,7 +857,7 @@ async function empDelete(id, name){
 
 // ---------------------------------------------------------------- الجدول: إزالة وإدارة الموظفين
 async function schedHide(id, name){
-  if (!confirm(`إزالة ${name} من الجدول الأسبوعي؟\n(الموظف نفسه بيفضل موجود، وتقدري ترجعيه من إدارة الجدول)`)) return;
+  if (!confirm(`إزالة ${name} من الجدول الأسبوعي؟\n(الموظف نفسه بيفضل موجود، وتقدر ترجعه من إدارة الجدول)`)) return;
   try { await api('PUT','/api/schedule/visibility', {empId:id, show:false}); viewSchedule(); } catch (e) { alert(e.message); }
 }
 function schedManage(){
@@ -874,6 +876,7 @@ async function schedVis(id, show){
 // ---------------------------------------------------------------- الحضور
 let attFilter = {emp:'', from:'', to:''};
 async function viewAtt(){
+  if (!EMPS.some(e => inBr(e.id))) { $('#app').innerHTML = `<div class="card"><h2>سجّل الحضور والانصراف ⏰</h2><div class="muted">مفيش موظفين في الفرع ده 🏜️ غيّر الفرع من فوق، أو ضيف موظف جديد من تبويب الموظفون.</div></div>`; return; }
   const [from,to] = monthRange();
   if (!attFilter.from) { attFilter.from = from; attFilter.to = to; }
   let rows = await api('GET', `/api/attendance?emp=${encodeURIComponent(attFilter.emp)}&from=${attFilter.from}&to=${attFilter.to}&limit=1000`);
@@ -881,7 +884,7 @@ async function viewAtt(){
   window._attRows = rows; window._attFilter = {...attFilter};
   $('#app').innerHTML = `
   <div class="card">
-    <h2>تسجيل الحضور والانصراف</h2>
+    <h2>سجّل الحضور والانصراف ⏰</h2>
     <div class="row">
       <label>الموظف<select id="aEmp" onchange="window._aEmp=this.value;showLastAtt()">${empOpts(window._aEmp||'')}</select></label>
       <label>التاريخ<input type="date" id="aDate" value="${new Date().toISOString().slice(0,10)}"></label>
@@ -894,7 +897,7 @@ async function viewAtt(){
       <label class="muted"><span><input type="checkbox" id="aNext" style="min-width:auto"> انصراف ثاني يوم</span></label>
     </div>
     <div id="aLast" class="muted" style="margin:-2px 0 8px"></div>
-    <div class="row"><label style="flex:1 1 100%">ملاحظات<input id="aNotes" dir="rtl" style="width:100%;text-align:right"></label></div><div class="row"><button class="b" onclick="saveAtt()">تسجيل</button><button class="b g" onclick="document.getElementById('camIn').click()">📷 التقاط صورة</button><input type="file" id="camIn" accept="image/*" capture="environment" class="hide" onchange="camFile(this)"><button class="b g" onclick="document.getElementById('galIn').click()">🖼 اختيار من المعرض</button><input type="file" id="galIn" accept="image/*" class="hide" onchange="camFile(this)"></div>
+    <div class="row"><label style="flex:1 1 100%">ملاحظات<input id="aNotes" dir="rtl" style="width:100%;text-align:right"></label></div><div class="row"><button class="b" onclick="saveAtt()">سجّل الحضور 🚀</button><button class="b g" onclick="document.getElementById('camIn').click()">📷 التقاط صورة</button><input type="file" id="camIn" accept="image/*" capture="environment" class="hide" onchange="camFile(this)"><button class="b g" onclick="document.getElementById('galIn').click()">🖼 اختيار من المعرض</button><input type="file" id="galIn" accept="image/*" class="hide" onchange="camFile(this)"></div>
     <div id="msg"></div>
   </div>
   <div class="card">
@@ -956,31 +959,32 @@ async function delAtt(key){ if(!confirm('حذف هذا السجل؟ (لو فيه
 
 // ---------------------------------------------------------------- الموظفون
 async function viewEmp(){
-  const rows = await loadEmps();
+  const rows = (await loadEmps()).filter(e => inBr(e.id));
   const canSal = can('salary');
   $('#app').innerHTML = `
   <div class="card">
-    <h2>الموظفون</h2>
+    <h2>الموظفون 👥</h2>
     ${can('employees.write')?`<div class="row">
       <label>الكود<input id="nId" style="width:90px"></label><label>الاسم<input id="nName"></label>
-      <label>الفرع<input id="nBranch" value="جاليريا 40"></label><label>الوظيفة<select id="nJob">${opt(JOBS,'')}</select></label>
+      <label>الفرع<input id="nBranch" value="${esc(CUR_BRANCH||'جاليريا 40')}"></label><label>الوظيفة<select id="nJob">${opt(JOBS,'')}</select></label>
       <label>الهاتف<input id="nPhone"></label><label>تاريخ التعيين<input type="date" id="nHire"></label>
       <label>رصيد الإجازات السنوية<input type="number" step="0.5" id="nAL" value="0" style="width:110px"></label>
       <label>بداية الشيفت<input type="time" id="nIn"></label><label>نهاية الشيفت<input type="time" id="nOut"></label>
       <label>الإجازة الأسبوعية<select id="nOff">${opt(DAYS,'الجمعة')}</select></label>
       ${canSal?`<label>الأساسي<input type="number" id="nBasic" value="0" style="width:110px"></label><label>البدلات<input type="number" id="nAllow" value="0" style="width:110px"></label>`:''}
       <label><span><input type="checkbox" id="nFem" style="min-width:auto"> سيدة (انصراف 8م)</span></label>
-      <button class="b" onclick="addEmp()">إضافة موظف</button></div>`:''}
+      <button class="b" onclick="addEmp()">ضيف موظف جديد ➕</button></div>`:''}
     <div id="msg"></div>
     <div class="wrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الفرع</th><th>الوظيفة</th><th>الشيفت</th><th>الإجازة الأسبوعية</th><th>رصيد سنوي</th><th>رصيد بديل</th><th>مرحّل</th>${canSal?'<th>الأساسي</th><th>البدلات</th>':''}<th>الحالة</th><th></th></tr></thead><tbody>
     ${rows.map(e=>`<tr>
       <td>${esc(e.id)}</td><td>${esc(e.name)} ${e.incomplete?'<span class="tag" style="background:#fde8c8">ناقص البيانات</span>':''}</td><td>${esc(e.branch)}</td><td>${esc(e.job)}</td>
       <td>${esc(e.shiftIn||'-')} - ${esc(e.shiftOut||'-')}</td><td>${esc(e.weeklyOff||'-')}</td>
-      <td>${fmt(e.annualLeave,1)}</td><td>${fmt(e.compBalance,1)}</td><td>${fmt(e.carryBalance,1)}</td>
+      <td>${dayNum(e.annualLeave)}</td><td>${dayNum(e.compBalance)}</td><td>${dayNum(e.carryBalance)}</td>
       ${canSal?`<td>${fmt(e.basicSalary,0)}</td><td>${fmt(e.allowances,0)}</td>`:''}
       <td>${e.active?'نشط':'موقوف'}</td>
       <td class="noprint">${can('employees.write')?`<button class="b g" onclick='editEmp(${JSON.stringify(e).replace(/'/g,"&#39;")})'>تعديل</button>`:''} ${ME.role==='admin'?`<button class="b r" onclick="empDelete('${esc(e.id)}','${esc(e.name)}')">حذف</button>`:''}</td>
     </tr>`).join('')}
+    ${rows.length ? '' : `<tr><td colspan="13">مفيش موظفين في الفرع ده 🏜️ ${CUR_BRANCH ? 'اختار فرع تاني أو ضيف موظف جديد' : 'ضيف أول موظف من فوق'}</td></tr>`}
     </tbody></table></div>
   </div>`;
 }
@@ -1041,7 +1045,7 @@ async function viewReports(){
     const d = await api('GET','/api/report/summary?'+qs); d.rows = d.rows.filter(r => inBr(r.empId)); window._sumRows = d.rows;
     const cols = ['الكود','الاسم','الوظيفة','أيام الحضور','ساعات رسمية','ساعات فعلية','إضافي','تأخير','صافي الإضافي','أسبوعية','من الرصيد','مرضي','عارضة','عطلة رسمية','بديلة','غياب بإذن','غياب بدون إذن','مشاركة'];
     $('#repBody').innerHTML = `<div class="card"><h2>الملخص الشهري (${rep.from} → ${rep.to})</h2><div class="wrap"><table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>
-      ${d.rows.map(r=>`<tr><td>${esc(r.empId)}</td><td>${esc(r.name)}</td><td>${esc(r.job)}</td><td>${r.daysAttended}</td><td>${hm(r.officialMin)}</td><td>${hm(r.actualMin)}</td><td>${hm(r.otMin)}</td><td>${hm(r.delayMin)}</td><td>${hm(r.netOtMin)}</td><td>${r.weekly}</td><td>${r.annual}</td><td>${r.sick}</td><td>${r.casual}</td><td>${r.public}</td><td>${r.comp}</td><td>${r.permAbs}</td><td>${r.unpermAbs}</td><td class="noprint"><button class="b g" style="padding:4px 8px" onclick="sharePdf('${esc(r.empId)}')">📤</button></td></tr>`).join('')||'<tr><td colspan=17>لا بيانات</td></tr>'}
+      ${d.rows.map(r=>`<tr><td>${esc(r.empId)}</td><td>${esc(r.name)}</td><td>${esc(r.job)}</td><td>${r.daysAttended}</td><td>${hm(r.officialMin)}</td><td>${hm(r.actualMin)}</td><td>${hm(r.otMin)}</td><td>${hm(r.delayMin)}</td><td>${hm(r.netOtMin)}</td><td>${r.weekly}</td><td>${r.annual}</td><td>${r.sick}</td><td>${r.casual}</td><td>${r.public}</td><td>${r.comp}</td><td>${r.permAbs}</td><td>${r.unpermAbs}</td><td class="noprint"><button class="b g" style="padding:4px 8px" onclick="sharePdf('${esc(r.empId)}')">📤</button></td></tr>`).join('')||'<tr><td colspan=17>مفيش بيانات هنا لسه 🤷</td></tr>'}
     </tbody></table></div></div>`;
   } else {
     const d = await api('GET','/api/report/detail?'+qs); d.list = d.list.filter(x => inBr(x.emp.id)); window._detail = d.list;
@@ -1049,7 +1053,7 @@ async function viewReports(){
       <div class="muted">أيام الحضور ${x.daysAttended} | إضافي ${hm(x.otMin)} | تأخير ${hm(x.delayMin)} | أسبوعية ${x.weekly} | مرضي ${x.sick} | عارضة ${x.casual} | عطلة ${x.public} | بديلة ${x.comp} | غياب بإذن ${x.permAbs} | بدون إذن ${x.unpermAbs}</div>
       <div class="wrap" style="max-height:none"><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>عطلة</th><th>حضور</th><th>انصراف</th><th>ساعات فعلية</th><th>إضافي</th><th>تأخير</th><th>ملاحظات</th></tr></thead><tbody>
       ${x.rows.map(r=>`<tr><td>${r.date}</td><td>${r.dayName}</td><td>${esc(r.status)}</td><td>${esc(r.holiday)}</td><td>${esc(r.in)}</td><td>${esc(r.out)}</td><td>${hm(r.actualMin)}</td><td>${hm(r.ot)}</td><td>${hm(r.delay)}</td><td>${esc(r.notes)}</td></tr>`).join('')}
-      </tbody></table></div></div>`).join('') || '<div class="card">لا بيانات</div>';
+      </tbody></table></div></div>`).join('') || '<div class="card">مفيش بيانات هنا لسه 🤷</div>';
   }
 }
 function repTab(t){ rep.tab=t; viewReports(); }
@@ -1076,7 +1080,7 @@ async function viewPayroll(){
       <td>${esc(r.empId)}</td><td>${esc(r.name)}${r.salaryMissing?' <span class="tag" style="background:#fde8c8">الراتب غير مسجل</span>':''}</td>
       <td>${fmt(r.basic)}</td><td>${fmt(r.allowances)}</td><td>${r.daysAttended}</td><td>${fmt(r.otPay)}</td><td>${fmt(r.holidayPay)}</td><td>${fmt(r.unusedCash)}</td>
       <td>${fmt(r.extraAdd)}</td><td>${fmt(r.delayDed)}</td><td>${fmt(r.absDed)}</td><td>${fmt(r.extraDeduct)}</td><td><b>${fmt(r.net)}</b></td>
-      <td class="noprint"><button class="b g" onclick='decide(${JSON.stringify(r).replace(/'/g,"&#39;")})'>قرارات وتعديل</button></td></tr>`).join('')||'<tr><td colspan=14>لا بيانات</td></tr>'}
+      <td class="noprint"><button class="b g" onclick='decide(${JSON.stringify(r).replace(/'/g,"&#39;")})'>قرارات وتعديل</button></td></tr>`).join('')||'<tr><td colspan=14>مفيش بيانات هنا لسه 🤷</td></tr>'}
     </tbody></table></div>
   </div>`;
 }
@@ -1114,7 +1118,7 @@ async function saveDecision(id, from, to, n){
 // ---------------------------------------------------------------- التبس
 async function viewTips(){
   const [from,to] = monthRange();
-  const hist = await api('GET','/api/tips');
+  const hist = (await api('GET','/api/tips')).filter(t => t.rows.some(r => inBr(r.empId)));
   $('#app').innerHTML = `
   <div class="card"><h2>توزيع التبس</h2>
     <div class="row">
@@ -1147,14 +1151,14 @@ function tipsRender(){
 }
 async function tipsCalc(){
   const body = {from:$('#tFrom').value, to:$('#tTo').value, total:Number($('#tTot').value), unit:Number($('#tUnit').value), excluded:[]};
-  try{ const r = await api('POST','/api/tips/calc', body); tipsState = {...body, rows:r.rows, id:null}; tipsRender(); }
+  try{ const r = await api('POST','/api/tips/calc', body); tipsState = {...body, rows:r.rows.filter(x => inBr(x.empId)), id:null}; tipsRender(); }
   catch(e){ msg(e.message); }
 }
 async function tipsRecompute(){ const r = await api('POST','/api/tips/recompute',{rows:tipsState.rows, total:tipsState.total, unit:tipsState.unit}); tipsState.rows=r.rows; tipsRender(); }
 function tipsToggle(i,v){ tipsState.rows[i].excluded=v; tipsRecompute(); }
 function tipsPaid(i,v){ tipsState.rows[i].paid=v; }
 async function tipsSave(){
-  try{ const t = await api('POST','/api/tips', {from:tipsState.from, to:tipsState.to, total:tipsState.total, unit:tipsState.unit, rows:tipsState.rows}); alert('تم الحفظ'); tipsState.id=t.id; viewTips(); }
+  try{ const t = await api('POST','/api/tips', {from:tipsState.from, to:tipsState.to, total:tipsState.total, unit:tipsState.unit, rows:tipsState.rows}); alert('تمام، اتحفظ ✨'); tipsState.id=t.id; viewTips(); }
   catch(e){ msg(e.message); }
 }
 async function tipsOpen(id){ const t = (await api('GET','/api/tips')).find(x=>x.id===id); if(!t) return; tipsState = {from:t.from,to:t.to,total:t.total,unit:t.unit,rows:t.rows,id}; tipsRender(); }
@@ -1181,7 +1185,7 @@ async function viewSchedule(){
       <button class="b g" onclick="printSchedule()">🖨 طباعة</button>
       ${can('schedule.write')?'<button class="b g" onclick="schedManage()">⚙ إدارة الموظفين في الجدول</button>':''}
     </div>
-    ${can('schedule.write')?'<div class="muted">اضغطي على أي يوم لتعديل الحضور والانصراف أو الإجازة لهذا اليوم بس. الخانات المعدّلة بتتميز بلون مختلف.</div>':''}
+    ${can('schedule.write')?'<div class="muted">اضغط على أي يوم لتعديل الحضور والانصراف أو الإجازة لهذا اليوم بس. الخانات المعدّلة بتتميز بلون مختلف.</div>':''}
     <div id="sBody" class="${can('schedule.write')?'edit':''}"></div></div>`;
   $('#sBody').innerHTML = schedTableHtml(schedData, true);
   $('#sBody').onclick = e => { const td = e.target.closest('td[data-emp]'); if (td && can('schedule.write')) shiftEdit(td.dataset.emp, td.dataset.date); };
@@ -1196,7 +1200,7 @@ function schedTableHtml(r, interactive){
       ${x.cells.map(c => c.off
         ? `<td colspan="2" class="off"${att(c,x.id,c.date)}>إجازة</td>`
         : `<td class="${c.over?'ov':''}"${att(c,x.id,c.date)}>${t12(c.in)}</td><td class="${c.over?'ov':''}"${att(c,x.id,c.date)}>${t12(c.out)}</td>`).join('')}
-    </tr>`).join('') || `<tr><td colspan="16">لا يوجد موظفين نشطين</td></tr>`}
+    </tr>`).join('') || `<tr><td colspan="16">مفيش موظفين لسه، ضيف أول واحد 😉 نشطين</td></tr>`}
   </tbody></table></div>`;
 }
 function shiftEdit(empId, date){
@@ -1240,7 +1244,7 @@ async function schedSave(){
 // ---------------------------------------------------------------- التقييم
 const EVAL_ITEMS = ['الالتزام بمواعيد العمل','الانضباط والمظهر العام','جودة الأداء','سرعة الإنجاز','التعامل مع العملاء','العمل الجماعي','الالتزام بالتعليمات','النظافة والترتيب','الأمانة والصدق','المبادرة','حل المشكلات','التواصل','الخبرة الفنية','تقبّل النقد والتطوير'];
 async function viewEvals(){
-  const list = await api('GET','/api/evals');
+  const list = (await api('GET','/api/evals')).filter(e => inBr(e.empId));
   $('#app').innerHTML = `<div class="card"><h2>تقييم موظف</h2>
     <div class="row"><label>الموظف<select id="evEmp">${empOpts('')}</select></label><label>المُقيِّم<input id="evBy"></label><label>التاريخ<input type="date" id="evDate" value="${new Date().toISOString().slice(0,10)}"></label></div>
     <div class="grid">${EVAL_ITEMS.map((t,i)=>`<label>${i+1}. ${t}<select class="evs">${[0,1,2,3,4,5].map(v=>`<option ${v===3?'selected':''}>${v}</option>`).join('')}</select></label>`).join('')}</div>
@@ -1274,7 +1278,7 @@ async function viewSettings(){
   const s = SET;
   const holRows = HOL.map(h=>`<tr><td><input type="date" value="${h.date}" class="hd"></td><td><input value="${esc(h.name)}" class="hn" style="min-width:260px"></td></tr>`).join('');
   $('#app').innerHTML = `
-  <div class="card"><h2>إعدادات الحساب</h2><div class="grid">
+  <div class="card"><h2>إعدادات الحساب ⚙️</h2><div class="grid">
     <label>اسم الشركة<input id="sCo" value="${esc(s.companyName)}"></label>
     <label>بداية الشهر المالي (يوم)<input type="number" id="sStart" min="1" max="28" value="${s.payrollStartDay}"></label>
     <label>أيام الشهر (للأجر اليومي)<input type="number" id="sDays" min="28" max="31" value="${s.daysInMonth}"></label>
@@ -1297,7 +1301,7 @@ async function viewSettings(){
 
   <div class="card"><h2>العطلات الرسمية</h2><div class="muted">تقدر تضيف أو تعدّل أي عطلة. الكشف بيتحسب على التاريخ.</div>
     <div class="wrap" style="max-height:50vh"><table><thead><tr><th>التاريخ</th><th>اسم العطلة</th></tr></thead><tbody id="holBody">${holRows}</tbody></table></div>
-    <div class="row" style="margin-top:8px"><button class="b g" onclick="addHolRow()">+ إضافة عطلة</button><button class="b" onclick="saveHolidays()">حفظ العطلات</button></div></div>
+    <div class="row" style="margin-top:8px"><button class="b g" onclick="holUpdate()">🔄 حدّث العطلات (السنة دي والجاية)</button><button class="b g" onclick="addHolRow()">+ إضافة عطلة</button><button class="b" onclick="saveHolidays()">حفظ العطلات</button></div></div>
 
   <div class="card"><h2>الاستيراد والنسخ الاحتياطي</h2>
     ${(ME.role==='admin')?`<div class="row"><button class="b g" onclick="backupNow()">نسخة احتياطية الآن</button><button class="b g" onclick="listBackups()">النسخ المحفوظة</button>
@@ -1313,6 +1317,11 @@ async function saveSettings(){
     lockedUntil:$('#sLock').value, backupKeep:Number($('#sBK').value), radioUrl:$('#sRadio').value};
   try { SET = await api('PUT','/api/settings', b); msg('تم حفظ الإعدادات', true); }
   catch(e){ msg(e.message); }
+}
+async function holUpdate(){
+  if (!confirm('نحدّث العطلات الرسمية والأعياد للسنة دي والجاية؟ (العطلات اللي إنت أضفتها بنفسك مش هتتمسح)')) return;
+  try { const r = await api('POST','/api/holidays/update'); HOL = (await api('GET','/api/bootstrap')).holidays; alert(`تمام! اتضاف ${r.added} عطلة جديدة 🎉`); viewSettings(); }
+  catch (e) { alert(e.message); }
 }
 function addHolRow(){ $('#holBody').insertAdjacentHTML('beforeend', `<tr><td><input type="date" class="hd"></td><td><input class="hn" style="min-width:260px"></td></tr>`); }
 async function saveHolidays(){

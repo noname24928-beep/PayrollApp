@@ -84,6 +84,7 @@ public class Settings
     public string BackupFolder { get; set; } = "";            // مجلد النسخ (يتزامن مع Google Drive for Desktop)
     public List<string> AlertTimes { get; set; } = new() { "01:00", "10:00" };
     public bool AlertsOn { get; set; } = true;
+    public int HolidaysYear { get; set; } = 0;     // آخر سنة اتحدّثت فيها العطلات تلقائياً
     public List<string> Jobs { get; set; } = new() { "مدير فرع", "مدير تشغيل", "مسئول فرع", "شيفات", "مساعدين شيفات", "التصنيع", "الكاشير", "سائقين", "الاستيور" };
 }
 

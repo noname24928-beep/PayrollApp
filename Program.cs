@@ -18,6 +18,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 });
 
 var store = new Store(dataDir);
+HolidayUpdater.Check(store);
 var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -630,6 +631,16 @@ app.MapGet("/api/export/tips/{id}.xlsx", (string id) => store.Read(d =>
     return t == null ? Results.NotFound() : Xl(Exports.Tips(d, t), $"Tips_{t.From}_{t.To}.xlsx");
 }));
 app.MapPost("/api/export/schedule.xlsx", (SchedIn s, HttpContext c) => RS(c, d => Xl(Exports.Schedule(d, s), $"Schedule_{s.WeekStart}.xlsx")));
+
+// ---------------------------------------------------------------- تحديث العطلات تلقائياً
+var holTimer = new Timer(_ => { try { HolidayUpdater.Check(store); } catch { } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(1));
+Req(app.MapPost("/api/holidays/update", (int? year, HttpContext c) => store.Write(d =>
+{
+    var y = year ?? DateTime.Today.Year;
+    int n = HolidayUpdater.Apply(d, y);
+    store.Audit(Cur(c).Username, "تحديث العطلات", $"{y}: إضافة {n} عطلة");
+    return Results.Ok(new { added = n, year = y });
+})), "*");
 
 // ---------------------------------------------------------------- نسخ احتياطي يومي تلقائي
 var timer = new Timer(_ =>
