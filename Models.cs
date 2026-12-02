@@ -24,8 +24,19 @@ public class Employee
     public bool InSchedule { get; set; } = true;   // يظهر في الجدول الأسبوعي
 }
 
+public class AttFile
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public long Size { get; set; }
+    public string Mime { get; set; } = "";
+    public string At { get; set; } = "";
+}
+
 public class Att
 {
+    public List<AttFile> Files { get; set; } = new();     // مرفقات (روشتة، شهادة، أي ملف)
+    public string Branch { get; set; } = "";             // الفرع اللي حضر فيه الموظف في اليوم ده
     public string Key { get; set; } = "";
     public string EmpId { get; set; } = "";
     public string EmpName { get; set; } = "";

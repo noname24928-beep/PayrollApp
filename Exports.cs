@@ -19,7 +19,7 @@ public static class Exports
     public static XlsxBook Summary(AppData d, string emp, string from, string to)
     {
         var b = new XlsxBook();
-        string[] h = { "الكود", "الاسم", "الوظيفة", "أيام الحضور", "ساعات رسمية", "ساعات فعلية", "إضافي", "تأخير", "صافي الإضافي", "إجازة أسبوعية", "من الرصيد", "مرضي", "عارضة", "عطلة رسمية", "إجازة بديلة", "غياب بإذن", "غياب بدون إذن" };
+        string[] h = { "الكود", "الاسم", "الوظيفة", "أيام الحضور", "ساعات رسمية", "ساعات فعلية", "إضافي", "تأخير", "صافي الإضافي", "إجازة أسبوعية", "من الرصيد", "مرضي", "عارضة", "عطلة رسمية", "إجازة بديلة", "غياب بإذن", "غياب بدون إذن", "المرفقات" };
         var sh = TitleBlock(b, "التقرير الشهري", d, "التقرير الشهري المختصر", Period(from, to), h.Length);
         for (int i = 0; i < h.Length; i++) { sh.Set(4, i + 1, h[i], XlsxBook.Header); sh.Widths[i + 1] = i == 1 ? 24 : i == 2 ? 16 : 12; }
         sh.Heights[4] = 30; sh.FreezeRow = 4;
@@ -27,9 +27,9 @@ public static class Exports
         var rows = Engine.Summary(d, emp, from, to);
         foreach (var x in rows)
         {
-            object[] v = { x.EmpId, x.Name, x.Job, x.DaysAttended, Dur(x.OfficialMin), Dur(x.ActualMin), Dur(x.OtMin), Dur(x.DelayMin), Dur(x.NetOtMin), x.Weekly, x.Annual, x.Sick, x.Casual, x.Public, x.Comp, x.PermAbs, x.UnpermAbs };
+            object[] v = { x.EmpId, x.Name, x.Job, x.DaysAttended, Dur(x.OfficialMin), Dur(x.ActualMin), Dur(x.OtMin), Dur(x.DelayMin), Dur(x.NetOtMin), x.Weekly, x.Annual, x.Sick, x.Casual, x.Public, x.Comp, x.PermAbs, x.UnpermAbs, string.Join("، ", x.FileNames) };
             for (int c = 0; c < v.Length; c++)
-                sh.Set(r, c + 1, v[c], c >= 4 && c <= 8 ? XlsxBook.CellDur : c >= 3 ? XlsxBook.CellInt : XlsxBook.Cell);
+                sh.Set(r, c + 1, v[c], c >= 4 && c <= 8 ? XlsxBook.CellDur : (c >= 3 && c < 17) ? XlsxBook.CellInt : XlsxBook.Cell);
             r++;
         }
         sh.Set(r, 1, "الإجمالي", XlsxBook.Total); sh.Merge(r, 1, r, 3); sh.FillStyle(r, 1, 3, XlsxBook.Total);
@@ -47,22 +47,22 @@ public static class Exports
     static void DayRows(XlsxBook.Sheet sh, ref int r, PayrollRow p, bool money)
     {
         string[] h = money
-            ? new[] { "التاريخ", "اليوم", "الحالة", "عطلة", "حضور", "انصراف", "ساعات فعلية", "إضافي", "تأخير", "قيمة الإضافي", "خصم التأخير", "خصم الغياب", "ملاحظات" }
-            : new[] { "التاريخ", "اليوم", "الحالة", "عطلة", "حضور", "انصراف", "ساعات رسمية", "ساعات فعلية", "إضافي", "تأخير", "ملاحظات" };
+            ? new[] { "التاريخ", "اليوم", "الحالة", "عطلة", "حضور", "انصراف", "ساعات فعلية", "إضافي", "تأخير", "قيمة الإضافي", "خصم التأخير", "خصم الغياب", "ملاحظات", "المرفقات" }
+            : new[] { "التاريخ", "اليوم", "الحالة", "عطلة", "حضور", "انصراف", "ساعات رسمية", "ساعات فعلية", "إضافي", "تأخير", "ملاحظات", "المرفقات" };
         for (int i = 0; i < h.Length; i++) { sh.Set(r, i + 1, h[i], XlsxBook.Header); sh.Widths[i + 1] = i == h.Length - 1 ? 30 : 13; }
         r++;
         foreach (var x in p.Rows)
         {
-            sh.Set(r, 1, x.Date); sh.Set(r, 2, x.DayName); sh.Set(r, 3, x.Status); sh.Set(r, 4, x.Holiday); sh.Set(r, 5, x.In); sh.Set(r, 6, x.Out);
+            sh.Set(r, 1, x.Date); sh.Set(r, 2, x.DayName); sh.Set(r, 3, x.Status); sh.Set(r, 4, x.Holiday); sh.Set(r, 5, x.In); sh.Set(r, 6, x.Out + (x.NextDay && x.Out != "" ? " (ثاني يوم)" : ""));
             if (money)
             {
                 sh.Set(r, 7, Dur(x.ActualMin), XlsxBook.CellDur); sh.Set(r, 8, Dur(x.Ot), XlsxBook.CellDur); sh.Set(r, 9, Dur(x.Delay), XlsxBook.CellDur);
-                sh.Set(r, 10, x.OtPay, XlsxBook.Money); sh.Set(r, 11, x.DelayDed, XlsxBook.Money); sh.Set(r, 12, x.AbsDed, XlsxBook.Money); sh.Set(r, 13, x.Notes);
+                sh.Set(r, 10, x.OtPay, XlsxBook.Money); sh.Set(r, 11, x.DelayDed, XlsxBook.Money); sh.Set(r, 12, x.AbsDed, XlsxBook.Money); sh.Set(r, 13, x.Notes); sh.Set(r, 14, string.Join("، ", x.FileNames));
             }
             else
             {
                 sh.Set(r, 7, Dur(x.BaseMin), XlsxBook.CellDur); sh.Set(r, 8, Dur(x.ActualMin), XlsxBook.CellDur);
-                sh.Set(r, 9, Dur(x.Ot), XlsxBook.CellDur); sh.Set(r, 10, Dur(x.Delay), XlsxBook.CellDur); sh.Set(r, 11, x.Notes);
+                sh.Set(r, 9, Dur(x.Ot), XlsxBook.CellDur); sh.Set(r, 10, Dur(x.Delay), XlsxBook.CellDur); sh.Set(r, 11, x.Notes); sh.Set(r, 12, string.Join("، ", x.FileNames));
             }
             r++;
         }
@@ -77,7 +77,7 @@ public static class Exports
         {
             var e = d.Employees.FirstOrDefault(x => x.Id == id) ?? new Employee { Id = id, Name = id };
             var p = Engine.Payroll(d, e, string.IsNullOrEmpty(from) ? "0000-01-01" : from, string.IsNullOrEmpty(to) ? "9999-12-31" : to);
-            var sh = TitleBlock(b, $"{e.Id}-{e.Name}", d, "التقرير التفصيلي للحضور", $"{e.Name} | {e.Job} | {Period(from, to)}", 11);
+            var sh = TitleBlock(b, $"{e.Id}-{e.Name}", d, "التقرير التفصيلي للحضور", $"{e.Name} | {e.Job} | {Period(from, to)}", 12);
             int r = 4;
             DayRows(sh, ref r, p, false);
             sh.Set(r, 1, "الإجمالي", XlsxBook.Total); sh.Merge(r, 1, r, 6); sh.FillStyle(r, 1, 6, XlsxBook.Total);
@@ -115,7 +115,7 @@ public static class Exports
 
         foreach (var p in all)
         {
-            var sh = TitleBlock(b, $"{p.EmpId}-{p.Name}", d, "مفردات المرتب", $"{p.Name} | {p.Job} | {Period(from, to)}", 13);
+            var sh = TitleBlock(b, $"{p.EmpId}-{p.Name}", d, "مفردات المرتب", $"{p.Name} | {p.Job} | {Period(from, to)}", 14);
             int rr = 4;
             DayRows(sh, ref rr, p, true);
             rr += 1;

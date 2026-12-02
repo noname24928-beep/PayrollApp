@@ -6,6 +6,7 @@ public enum Kind { None, Attended, Leave, PermAbs, UnpermAbs }
 
 public class SummaryRow
 {
+    public List<string> FileNames { get; set; } = new();
     public string EmpId { get; set; } = ""; public string Name { get; set; } = ""; public string Job { get; set; } = "";
     public int DaysAttended { get; set; } public int OfficialMin { get; set; } public int ActualMin { get; set; }
     public int OtMin { get; set; } public int DelayMin { get; set; } public int NetOtMin { get; set; }
@@ -15,6 +16,8 @@ public class SummaryRow
 
 public class DayRow
 {
+    public List<string> FileNames { get; set; } = new();
+    public bool NextDay { get; set; }
     public string Date { get; set; } = ""; public string DayName { get; set; } = ""; public string Status { get; set; } = "";
     public string In { get; set; } = ""; public string Out { get; set; } = ""; public string Holiday { get; set; } = "";
     public string LeaveType { get; set; } = ""; public int BaseMin { get; set; } public int ActualMin { get; set; }
@@ -140,6 +143,7 @@ public static class Engine
             if (!res.TryGetValue(a.EmpId, out var r))
                 res[a.EmpId] = r = new SummaryRow { EmpId = a.EmpId, Name = a.EmpName, Job = a.Job };
             var k = Classify(a, out var cat);
+            r.FileNames.AddRange(a.Files.Select(f => f.Name));
             switch (k)
             {
                 case Kind.Attended:
@@ -191,7 +195,7 @@ public static class Engine
             var dd = D(a.Date) ?? new DateOnly(2000, 1, 1);
             var row = new DayRow
             {
-                Date = a.Date, DayName = DayName(dd), In = a.In, Out = a.Out, Holiday = a.Holiday, LeaveType = a.LeaveType,
+                Date = a.Date, DayName = DayName(dd), In = a.In, Out = a.Out, Holiday = a.Holiday, LeaveType = a.LeaveType, FileNames = a.Files.Select(f => f.Name).ToList(), NextDay = a.NextDay,
                 BaseMin = 0, ActualMin = a.ActualMin, Notes = a.Notes,
                 PermAbs = k == Kind.PermAbs, UnpermAbs = k == Kind.UnpermAbs
             };

@@ -423,42 +423,54 @@ async function startApp(b){
 }
 function go(t){
   curTab = t;
+  renderBranchSel();
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
   ({attendance:viewAtt, leave:viewLeave, employees:viewEmp, reports:viewReports, payroll:viewPayroll, tips:viewTips, schedule:viewSchedule, evals:viewEvals, settings:viewSettings, admin:viewAdmin})[t]();
 }
 
 
-function printSections(title, sub, sections){
-  const body = sections.map(sec => `${sec.title ? `<h3>${esc(sec.title)}</h3>` : ''}<table><thead><tr>${sec.headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${sec.rows.map(r => Array.isArray(r) ? `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>` : r.gh !== undefined ? `<tr class="gh"><td colspan="${sec.headers.length}">${esc(r.gh)}</td></tr>` : `<tr class="tt"><td colspan="${sec.headers.length}">${esc(r.tt)}</td></tr>`).join('') || `<tr><td colspan="${sec.headers.length}">مفيش بيانات هنا لسه 🤷</td></tr>`}</tbody></table>`).join('<div class="pb"></div>');
+function printDoc(title, sub, body, landscape){
   const w = window.open('', '_blank');
   if (!w) { alert('اسمح للنوافذ المنبثقة عشان الطباعة'); return; }
-  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-  @page{size:A4 landscape;margin:10mm}
-  body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#0f172a;margin:0}
-  .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0d9488;padding-bottom:8px;margin-bottom:12px}
-  .brand{font-size:22px;font-weight:800;color:#0b3b45}
-  .sl{font-size:11px;color:#64748b;margin-top:2px}
-  .t{font-size:17px;font-weight:700;text-align:left}
-  .s{font-size:12px;color:#475569;text-align:left;margin-top:3px}
-  h3{margin:12px 0 6px;color:#0b3b45;font-size:14px}
-  table{width:100%;border-collapse:collapse;font-size:11px}
+  const avail = landscape ? 735 : 1060;
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="color-scheme" content="light"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>
+  @page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:8mm}
+  html,body{background:#ffffff!important;color:#0f172a!important;margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;color-scheme:light}
+  .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0d9488;padding-bottom:6px;margin-bottom:8px}
+  .brand{font-size:20px;font-weight:800;color:#0b3b45}.sl{font-size:11px;color:#64748b;margin-top:2px}
+  .t{font-size:16px;font-weight:700;text-align:left;color:#0b3b45}.s{font-size:11px;color:#334155;text-align:left;margin-top:3px}
+  h3{margin:10px 0 4px;color:#0b3b45;font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:11px;background:#ffffff}
   thead{display:table-header-group}
-  th{background:#0b3b45;color:#fff;padding:6px 4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  td{border-bottom:1px solid #e2e8f0;padding:5px 4px;text-align:center}
-  tr:nth-child(even) td{background:#f8fafc;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  th{background:#0b3b45!important;color:#ffffff!important;padding:5px 3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  td{border-bottom:1px solid #e2e8f0;padding:4px 3px;text-align:center;color:#0f172a!important;background:#ffffff}
+  tr:nth-child(even) td{background:#f8fafc!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tr.gh td{background:#e6fffa!important;color:#0b3b45!important;font-weight:800;text-align:right;border-top:2px solid #0d9488;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tr.tt td{background:#f1f5f9!important;color:#0f172a!important;font-weight:700;text-align:right}
+  td.off{background:#fde68a!important;color:#92400e!important;font-weight:800;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  td.ov{background:#ccfbf1!important;font-weight:800;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   tr{page-break-inside:avoid}
-  tr.gh td{background:#E6FFFA;color:#0B3B45;font-weight:800;text-align:right;font-size:12px;border-top:2px solid #0D9488;padding:7px 8px}
-  tr.gh{page-break-after:avoid}
-  tr.tt td{background:#F1F5F9;color:#0F172A;font-weight:700;text-align:right;border-bottom:2px solid #CBD5E1;padding:6px 8px}
   .pb{break-after:page;page-break-after:always}
-  .ft{margin-top:10px;font-size:10px;color:#94a3b8;text-align:left}
-  </style></head><body>
+  .ft{margin-top:6px;font-size:9px;color:#64748b;text-align:left}
+  </style></head><body><div id="c">
   <div class="hd"><div><div class="brand">سابليكو</div><div class="sl">برنامج الحضور والمرتبات</div></div>
   <div><div class="t">${esc(title)}</div><div class="s">${esc(sub)}</div></div></div>
   ${body}
-  <div class="ft">طُبع في ${new Date().toLocaleString('ar-EG')}</div>
-  <script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`);
+  <div class="ft">طُبع في ${new Date().toLocaleString('ar-EG')}</div></div>
+  <script>
+    window.onload = function(){
+      var c = document.getElementById('c');
+      var h = c.getBoundingClientRect().height;
+      var z = h > ${avail} ? Math.max(0.5, ${avail} / h) : 1;
+      document.body.style.zoom = z;
+      setTimeout(function(){ window.print(); }, 300);
+    };
+  <\/script></body></html>`);
   w.document.close();
+}
+function printSections(title, sub, sections){
+  const body = sections.map(sec => `${sec.title ? `<h3>${esc(sec.title)}</h3>` : ''}<table><thead><tr>${sec.headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${sec.rows.map(r => Array.isArray(r) ? `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>` : (r.gh !== undefined ? `<tr class="gh"><td colspan="${sec.headers.length}">${esc(r.gh)}</td></tr>` : `<tr class="tt"><td colspan="${sec.headers.length}">${esc(r.tt)}</td></tr>`)).join('') || `<tr><td colspan="${sec.headers.length}">مفيش بيانات هنا لسه 🤷</td></tr>`}</tbody></table>`).join('<div class="pb"></div>');
+  printDoc(title, sub, body, true);
 }
 function attStatus(a){ return a.absUnperm ? 'غياب بدون إذن' : a.absPerm ? 'غياب بإذن' : (a.leaveType || 'حضور'); }
 function empLabel(id){ const e = EMPS.find(x => x.id === id); return e ? `${e.id} - ${e.name}` : 'جميع الموظفين'; }
@@ -476,7 +488,7 @@ function printAtt(){
     const ot = grp.reduce((t,a) => t + (a.otMin || 0), 0);
     const dl = grp.reduce((t,a) => t + (a.delayMin || 0), 0);
     rows.push({ gh: `${id} - ${name}` });
-    grp.forEach(a => rows.push([a.date, a.empId, a.empName, a.in, a.out, hm(a.actualMin), hm(a.otMin), hm(a.delayMin), (a.holiday ? attStatus(a) + ' - ' + a.holiday : attStatus(a)), a.notes]));
+    grp.forEach(a => rows.push([a.date, a.empId, a.empName, a.in, a.out + (a.nextDay ? ' (ثاني يوم)' : ''), hm(a.actualMin), hm(a.otMin), hm(a.delayMin), (a.holiday ? attStatus(a) + ' - ' + a.holiday : attStatus(a)), a.notes]));
     rows.push({ tt: `إجمالي ${name}:   أيام الحضور ${days}   |   ساعات فعلية ${hm(act)}   |   إضافي ${hm(ot)}   |   تأخير ${hm(dl)}` });
   }
   printSections('تسجيل الحضور والانصراف', `${empLabel(f.emp)}  |  من ${f.from} إلى ${f.to}`, [{
@@ -497,7 +509,7 @@ function printDetail(){
   printSections('التقرير التفصيلي للحضور', `${empLabel(rep.emp)}  |  من ${rep.from} إلى ${rep.to}`, list.map(x => ({
     title: `${x.emp.id} - ${x.emp.name}  (${x.emp.job})  |  أيام الحضور ${x.daysAttended}  |  إضافي ${hm(x.otMin)}  |  تأخير ${hm(x.delayMin)}`,
     headers: ['التاريخ','اليوم','الحالة','عطلة','حضور','انصراف','ساعات فعلية','إضافي','تأخير','ملاحظات'],
-    rows: x.rows.map(r => [r.date, r.dayName, r.status, r.holiday, r.in, r.out, hm(r.actualMin), hm(r.ot), hm(r.delay), r.notes])
+    rows: x.rows.map(r => [r.date, r.dayName, r.status, r.holiday, r.in, r.out + (r.nextDay ? ' (ثاني يوم)' : ''), hm(r.actualMin), hm(r.ot), hm(r.delay), r.notes])
   })));
 }
 function printPayroll(){
@@ -602,25 +614,8 @@ async function schedImage(kind){
 }
 function printSchedule(){
   if (!schedData) return;
-  const w = window.open('', '_blank');
-  if (!w) { alert('اسمح للنوافذ المنبثقة عشان الطباعة'); return; }
-  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>جدول الشيفتات</title><style>
-  @page{size:A4 landscape;margin:10mm} body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#0f172a;margin:0}
-  .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #0d9488;padding-bottom:8px;margin-bottom:10px}
-  .brand{font-size:22px;font-weight:800;color:#0b3b45} .t{font-size:17px;font-weight:700;text-align:left} .s{font-size:12px;color:#475569;text-align:left;margin-top:3px}
-  table{width:100%;border-collapse:collapse;font-size:11px} th{background:#0b3b45;color:#fff;padding:6px 3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  td{border-bottom:1px solid #e2e8f0;padding:5px 3px;text-align:center} tr{page-break-inside:avoid}
-  td.off{background:#FDE68A;color:#92400E;font-weight:800;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  td.ov{background:#CCFBF1;font-weight:800;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  </style></head><body>
-  <div class="hd"><div><div class="brand">سابليكو</div><div class="s">برنامج الحضور والمرتبات</div></div>
-  <div><div class="t">جدول الشيفتات الأسبوعي</div><div class="s">من ${schedData.days[0].date} إلى ${schedData.days[6].date}</div></div></div>
-  ${schedTableHtml(schedData, false)}
-  <script>window.onload=function(){setTimeout(function(){window.print()},250)}<\/script></body></html>`);
-  w.document.close();
+  printDoc('جدول الشيفتات الأسبوعي', `من ${schedData.days[0].date} إلى ${schedData.days[6].date}`, schedTableHtml(schedData, false), true);
 }
-
-
 // ---------------------------------------------------------------- الثيمات
 const THEMES = [
   {id:'teal', name:'تيل عصري', c:['#0B3B45','#0D9488','#F59E0B','#FFFFFF']},
@@ -646,8 +641,8 @@ let radioA = null, radioLoading = false;
 function setRadioBtn(on){ const b = document.getElementById('radioBtn'); if (b) b.style.background = on ? 'linear-gradient(120deg,#16A34A,#22C55E)' : ''; }
 function radioToggle(){
   const url = (SET && SET.radioUrl) || '';
-  if (!url) { alert('أدخلي رابط بث الإذاعة في الإعدادات أولاً'); return; }
-  if (radioLoading) return;                       // بيتحمّل دلوقتي: نستنى ومنضغطش تاني
+  if (!url) { alert('أدخل رابط بث الإذاعة في الإعدادات أولاً'); return; }
+  if (radioLoading) return;
   if (!radioA) {
     radioA = new Audio();
     radioA.onended = radioA.onerror = () => { radioLoading = false; setRadioBtn(false); };
@@ -665,7 +660,7 @@ function radioToggle(){
 }
 function radioCard(){
   return `<div class="card"><h2>إذاعة القرآن الكريم</h2>
-    <div class="muted">البث بيتشغّل من الكمبيوتر أو الموبايل، من زرار 📻 في أعلى الصفحة. الرابط بيتحدد من حقل «رابط إذاعة القرآن» تحت.</div>
+    <div class="muted">البث بيتشغل من الكمبيوتر أو الموبايل، من زرار 📻 في أعلى الصفحة. الرابط بيتحدد من حقل «رابط إذاعة القرآن» تحت.</div>
     <div class="row" style="margin-top:10px"><button class="b" onclick="radioToggle()">▶ / ⏸ تشغيل الإذاعة</button></div></div>`;
 }
 
@@ -676,7 +671,7 @@ async function manualSync(){
   try {
     await Off.syncNow();
     const st = Off.status();
-    if (st.needLogin) alert('انتهت جلسة الاتصال. سجّل خروج ودخول وانت متصلة.');
+    if (st.needLogin) alert('انتهت جلسة الاتصال. سجّل خروج ودخول وانت متصل.');
     else if (!st.online) alert('مفيش اتصال بالكمبيوتر دلوقتي 📡 كل تغييراتك محفوظة، وهتتزامن أول ما النت يرجع.');
     else go(curTab);
   } catch (e) { alert(e.message); }
@@ -690,6 +685,7 @@ async function showLastAtt(){
   const id = $('#aEmp') ? $('#aEmp').value : ''; const el = $('#aLast'); const dEl = $('#aDate');
   if (!id) { if (el) el.textContent = ''; return; }
   window._aEmp = id;
+  const emp = EMPS.find(x => x.id === id); if (emp && $('#aBranch')) $('#aBranch').value = emp.branch || '';
   try {
     const info = await api('GET', '/api/employee-info/' + encodeURIComponent(id));
     const last = info && info.lastDate;
@@ -880,13 +876,13 @@ async function viewAtt(){
   const [from,to] = monthRange();
   if (!attFilter.from) { attFilter.from = from; attFilter.to = to; }
   let rows = await api('GET', `/api/attendance?emp=${encodeURIComponent(attFilter.emp)}&from=${attFilter.from}&to=${attFilter.to}&limit=1000`);
-  rows = rows.filter(a => inBr(a.empId));
+  rows = rows.filter(a => !CUR_BRANCH || a.branch === CUR_BRANCH);
   window._attRows = rows; window._attFilter = {...attFilter};
   $('#app').innerHTML = `
   <div class="card">
     <h2>سجّل الحضور والانصراف ⏰</h2>
     <div class="row">
-      <label>الموظف<select id="aEmp" onchange="window._aEmp=this.value;showLastAtt()">${empOpts(window._aEmp||'')}</select></label>
+      <label>الفرع اللي حضر فيه<select id="aBranch">${branchSelOpts((EMPS.find(x => x.id === (window._aEmp||"")) || {}).branch || "")}</select></label><label>الموظف<select id="aEmp" onchange="window._aEmp=this.value;showLastAtt()">${empOpts(window._aEmp||'')}</select></label>
       <label>التاريخ<input type="date" id="aDate" value="${new Date().toISOString().slice(0,10)}"></label>
       <label>الحضور<input type="time" id="aIn"></label>
       <label>الانصراف<input type="time" id="aOut"></label>
@@ -897,7 +893,7 @@ async function viewAtt(){
       <label class="muted"><span><input type="checkbox" id="aNext" style="min-width:auto"> انصراف ثاني يوم</span></label>
     </div>
     <div id="aLast" class="muted" style="margin:-2px 0 8px"></div>
-    <div class="row"><label style="flex:1 1 100%">ملاحظات<input id="aNotes" dir="rtl" style="width:100%;text-align:right"></label></div><div class="row"><button class="b" onclick="saveAtt()">سجّل الحضور 🚀</button><button class="b g" onclick="document.getElementById('camIn').click()">📷 التقاط صورة</button><input type="file" id="camIn" accept="image/*" capture="environment" class="hide" onchange="camFile(this)"><button class="b g" onclick="document.getElementById('galIn').click()">🖼 اختيار من المعرض</button><input type="file" id="galIn" accept="image/*" class="hide" onchange="camFile(this)"></div>
+    <div class="row"><label style="flex:1 1 100%">ملاحظات<input id="aNotes" dir="rtl" style="width:100%;text-align:right"></label></div><div class="row"><button class="b" onclick="saveAtt()">سجّل الحضور 🚀</button><button class="b g" onclick="document.getElementById('camIn').click()">📷 التقاط صورة</button><input type="file" id="camIn" accept="image/*" capture="environment" class="hide" onchange="camFile(this)"><button class="b g" onclick="document.getElementById('galIn').click()">🖼 اختيار من المعرض</button><input type="file" id="galIn" accept="image/*" class="hide" onchange="camFile(this)"><label class="muted" style="min-width:170px">📎 مرفق (اختياري)<input type="file" id="aFile" style="min-width:0"></label></div>
     <div id="msg"></div>
   </div>
   <div class="card">
@@ -909,28 +905,76 @@ async function viewAtt(){
       <button class="b g" onclick="exportUrl('/api/export/detail.xlsx?emp=${encodeURIComponent(attFilter.emp)}&from=${attFilter.from}&to=${attFilter.to}','attendance.xlsx')">تصدير إكسيل</button>
       <button class="b g" onclick="printAtt()">طباعة</button>
     </div>
-    <div class="wrap"><table><thead><tr><th>التاريخ</th><th>الكود</th><th>الاسم</th><th>الحضور</th><th>الانصراف</th><th>ساعات فعلية</th><th>إضافي</th><th>تأخير</th><th>الحالة</th><th>ملاحظات</th><th class="noprint"></th></tr></thead><tbody>
+    <div class="wrap"><table><thead><tr><th>التاريخ</th><th>الكود</th><th>الاسم</th><th>الفرع</th><th>الحضور</th><th>الانصراف</th><th>ساعات فعلية</th><th>إضافي</th><th>تأخير</th><th>الحالة</th><th>ملاحظات</th><th class="noprint"></th></tr></thead><tbody>
     ${rows.map(a=>`<tr>
-      <td>${a.date}</td><td>${esc(a.empId)}</td><td>${esc(a.empName)}</td><td>${esc(a.in)}</td><td>${esc(a.out)}</td>
+      <td>${a.date}</td><td>${esc(a.empId)}</td><td>${esc(a.empName)}</td><td>${esc(a.branch||'')}</td><td>${esc(a.in)}</td><td>${esc(a.out)}</td>
       <td>${hm(a.actualMin)}</td><td>${hm(a.otMin)}</td><td>${hm(a.delayMin)}</td>
       <td>${esc(a.absUnperm?'غياب بدون إذن':a.absPerm?'غياب بإذن':a.leaveType||'حضور')}${a.holiday?` <span class="tag">${esc(a.holiday)}</span>`:''}</td>
       <td>${esc(a.notes)}</td>
-      <td class="noprint"><button class="b g" onclick='editAtt(${JSON.stringify(a).replace(/'/g,"&#39;")})'>تعديل</button> ${can('attendance.delete')?`<button class="b r" onclick="delAtt('${a.key}')">حذف</button>`:''}</td>
-    </tr>`).join('') || '<tr><td colspan="11">لا توجد سجلات في هذه الفترة</td></tr>'}
+      <td class="noprint"><button class="b g" onclick="openAttFiles('${a.key}')">📎 ${(a.files||[]).length}</button> <button class="b g" onclick='editAtt(${JSON.stringify(a).replace(/'/g,"&#39;")})'>تعديل</button> ${can('attendance.delete')?`<button class="b r" onclick="delAtt('${a.key}')">حذف</button>`:''}</td>
+    </tr>`).join('') || '<tr><td colspan="12">لا توجد سجلات في هذه الفترة</td></tr>'}
     </tbody></table></div>
   </div>`;
   showLastAtt();
   const hd = HOL.find(h=>h.date===$('#aDate').value); 
   $('#aDate').onchange = async e => { const h = await api('GET','/api/holiday?date='+e.target.value); if(h.name) $('#aLeave').value='عطلة رسمية'; };
 }
+async function uploadAttFile(key, file){
+  if (Off.status().online) {
+    try {
+      const r = await fetch(`/api/attendance/${encodeURIComponent(key)}/files?name=${encodeURIComponent(file.name)}`,
+        { method: 'POST', body: file, credentials: 'same-origin', headers: { 'Content-Type': file.type || 'application/octet-stream' } });
+      const j = await r.json().catch(() => null);
+      if (!r.ok) throw new Error((j && j.error) || 'تعذر رفع الملف');
+      await Off.syncNow();
+      return j;
+    } catch (e) { if (!(e instanceof TypeError)) throw e; }
+  }
+  return Off.queueUpload(key, file);
+}
+function renderAttFiles(key, files){
+  if (!files || !files.length) return '<div class="muted">مفيش مرفقات لسه 📭</div>';
+  return files.map(f => `<div class="row" style="align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0">
+    <span style="text-align:right">📄 ${esc(f.name)} <span class="muted">(${Math.max(1, Math.round(f.size/1024))} KB)</span></span>
+    <span>${f.pending ? '<span class="muted">⏳ محفوظ على الموبايل، هيترفع أول ما يتصل</span>' : `<a class="chip" style="color:#0F172A;background:#fff;text-decoration:none" href="/api/attendance/${encodeURIComponent(key)}/files/${f.id}" target="_blank">تحميل ⬇</a>`}
+    ${can('attendance.write') ? `<button class="b r" style="padding:4px 8px" onclick="afDelete('${key}','${f.id}')">حذف</button>` : ''}</span></div>`).join('');
+}
+function openAttFiles(key){
+  const rec = (window._attRows || []).find(x => x.key === key) || { files: [] };
+  dlg.showModal();
+  $('#dlgBody').innerHTML = `<h2>المرفقات 📎</h2>
+    <div class="muted" style="margin-bottom:6px">أي ملف: صورة، PDF، Word، Excel، روشتة، شهادة… ويتحفظ مع الحضور ده.</div>
+    <div>${renderAttFiles(key, rec.files)}</div>
+    <div class="row" style="margin-top:12px"><label style="flex:1">ارفع ملف جديد<input type="file" id="afIn"></label>
+      <button class="b" onclick="afUpload('${key}')">ارفع الملف</button></div><div id="msg"></div>`;
+}
+async function afUpload(key){
+  const f = $('#afIn').files[0]; if (!f) { alert('اختار ملف الأول'); return; }
+  try { await uploadAttFile(key, f); await viewAtt(); openAttFiles(key); }
+  catch (e) { $('#dlgBody').querySelector('#msg').textContent = e.message; }
+}
+async function afDelete(key, fid){
+  if (!confirm('نحذف الملف ده نهائياً؟')) return;
+  try { await api('DELETE', `/api/attendance/${encodeURIComponent(key)}/files/${fid}`); await viewAtt(); openAttFiles(key); }
+  catch (e) { alert(e.message); }
+}
+function branchSelOpts(sel){
+  const list = branchesList();
+  if (sel && !list.includes(sel)) list.push(sel);
+  return list.sort().map(b => `<option ${b === sel ? 'selected' : ''}>${esc(b)}</option>`).join('');
+}
 function filterAtt(){ attFilter = {emp:$('#fEmp').value, from:$('#fFrom').value, to:$('#fTo').value}; viewAtt(); }
 function attBody(prefix=''){
   const g = id => document.getElementById(prefix+id);
   return {empId:g('aEmp').value, date:g('aDate').value, in:g('aIn').value, out:g('aOut').value, baseHours:Number(g('aBase').value),
-    leaveType:g('aLeave').value, absPerm:g('aPerm').checked, absUnperm:g('aUnperm').checked, nextDay:g('aNext').checked, notes:g('aNotes').value};
+    leaveType:g('aLeave').value, branch:(g('aBranch')||{value:''}).value, absPerm:g('aPerm').checked, absUnperm:g('aUnperm').checked, nextDay:g('aNext').checked, notes:g('aNotes').value};
 }
 async function saveAtt(){
-  try { const r = await api('POST','/api/attendance', attBody()); msg(r.warning || 'تم التسجيل', !r.warning); viewAtt(); }
+  try {
+    const r = await api('POST','/api/attendance', attBody());
+    const f = $('#aFile') && $('#aFile').files[0];
+    if (f && r.record && r.record.key) { try { await uploadAttFile(r.record.key, f); } catch (e) { msg('اتسجّل الحضور بس المرفق ماتعملش: ' + e.message); viewAtt(); return; } }
+    msg(r.warning || 'تمام، اتسجّل ✅', !r.warning); viewAtt(); }
   catch(e){ msg(e.message); }
 }
 function editAtt(a){
@@ -945,12 +989,12 @@ function editAtt(a){
     <label><span><input type="checkbox" id="ePerm" ${a.absPerm?'checked':''}> غياب بإذن</span></label>
     <label><span><input type="checkbox" id="eUnperm" ${a.absUnperm?'checked':''}> غياب بدون إذن</span></label>
     <label><span><input type="checkbox" id="eNext" ${a.nextDay?'checked':''}> انصراف ثاني يوم</span></label>
-    <label style="grid-column:1/-1">ملاحظات<input id="eNotes" value="${esc(a.notes)}"></label>
+    <label>الفرع اللي حضر فيه<select id="eBranch">${branchSelOpts(a.branch||"")}</select></label><label style="grid-column:1/-1">ملاحظات<input id="eNotes" value="${esc(a.notes)}"></label>
    </div><div id="msg"></div>
    <div class="row" style="margin-top:10px"><button class="b" onclick="updAtt('${a.key}')">حفظ التعديل</button></div>`;
 }
 async function updAtt(key){
-  const b = {date:$('#eDate').value, in:$('#eIn').value, out:$('#eOut').value, baseHours:Number($('#eBase').value), leaveType:$('#eLeave').value,
+  const b = {branch:$('#eBranch').value, date:$('#eDate').value, in:$('#eIn').value, out:$('#eOut').value, baseHours:Number($('#eBase').value), leaveType:$('#eLeave').value,
     absPerm:$('#ePerm').checked, absUnperm:$('#eUnperm').checked, nextDay:$('#eNext').checked, notes:$('#eNotes').value};
   try { const r = await api('PUT','/api/attendance/'+key, b); dlg.close(); viewAtt(); if (r.warning) alert(r.warning); }
   catch(e){ $('#dlgBody').querySelector('#msg').textContent = e.message; }
@@ -960,6 +1004,7 @@ async function delAtt(key){ if(!confirm('حذف هذا السجل؟ (لو فيه
 // ---------------------------------------------------------------- الموظفون
 async function viewEmp(){
   const rows = (await loadEmps()).filter(e => inBr(e.id));
+  renderBranchSel();
   const canSal = can('salary');
   $('#app').innerHTML = `
   <div class="card">
@@ -1043,16 +1088,16 @@ async function viewReports(){
   const qs = `emp=${encodeURIComponent(rep.emp)}&from=${rep.from}&to=${rep.to}`;
   if (rep.tab==='summary') {
     const d = await api('GET','/api/report/summary?'+qs); d.rows = d.rows.filter(r => inBr(r.empId)); window._sumRows = d.rows;
-    const cols = ['الكود','الاسم','الوظيفة','أيام الحضور','ساعات رسمية','ساعات فعلية','إضافي','تأخير','صافي الإضافي','أسبوعية','من الرصيد','مرضي','عارضة','عطلة رسمية','بديلة','غياب بإذن','غياب بدون إذن','مشاركة'];
+    const cols = ['الكود','الاسم','الوظيفة','أيام الحضور','ساعات رسمية','ساعات فعلية','إضافي','تأخير','صافي الإضافي','أسبوعية','من الرصيد','مرضي','عارضة','عطلة رسمية','بديلة','غياب بإذن','غياب بدون إذن','المرفقات','مشاركة'];
     $('#repBody').innerHTML = `<div class="card"><h2>الملخص الشهري (${rep.from} → ${rep.to})</h2><div class="wrap"><table><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>
-      ${d.rows.map(r=>`<tr><td>${esc(r.empId)}</td><td>${esc(r.name)}</td><td>${esc(r.job)}</td><td>${r.daysAttended}</td><td>${hm(r.officialMin)}</td><td>${hm(r.actualMin)}</td><td>${hm(r.otMin)}</td><td>${hm(r.delayMin)}</td><td>${hm(r.netOtMin)}</td><td>${r.weekly}</td><td>${r.annual}</td><td>${r.sick}</td><td>${r.casual}</td><td>${r.public}</td><td>${r.comp}</td><td>${r.permAbs}</td><td>${r.unpermAbs}</td><td class="noprint"><button class="b g" style="padding:4px 8px" onclick="sharePdf('${esc(r.empId)}')">📤</button></td></tr>`).join('')||'<tr><td colspan=17>مفيش بيانات هنا لسه 🤷</td></tr>'}
+      ${d.rows.map(r=>`<tr><td>${esc(r.empId)}</td><td>${esc(r.name)}</td><td>${esc(r.job)}</td><td>${r.daysAttended}</td><td>${hm(r.officialMin)}</td><td>${hm(r.actualMin)}</td><td>${hm(r.otMin)}</td><td>${hm(r.delayMin)}</td><td>${hm(r.netOtMin)}</td><td>${r.weekly}</td><td>${r.annual}</td><td>${r.sick}</td><td>${r.casual}</td><td>${r.public}</td><td>${r.comp}</td><td>${r.permAbs}</td><td>${r.unpermAbs}</td><td style="text-align:right;font-size:12px">${esc((r.fileNames||[]).join("، "))}</td><td class="noprint"><button class="b g" style="padding:4px 8px" onclick="sharePdf('${esc(r.empId)}')">📤</button></td></tr>`).join('')||'<tr><td colspan=17>مفيش بيانات هنا لسه 🤷</td></tr>'}
     </tbody></table></div></div>`;
   } else {
     const d = await api('GET','/api/report/detail?'+qs); d.list = d.list.filter(x => inBr(x.emp.id)); window._detail = d.list;
     $('#repBody').innerHTML = d.list.map(x=>`<div class="card"><h2>${esc(x.emp.id)} - ${esc(x.emp.name)} <span class="muted">${esc(x.emp.job)}</span></h2>
       <div class="muted">أيام الحضور ${x.daysAttended} | إضافي ${hm(x.otMin)} | تأخير ${hm(x.delayMin)} | أسبوعية ${x.weekly} | مرضي ${x.sick} | عارضة ${x.casual} | عطلة ${x.public} | بديلة ${x.comp} | غياب بإذن ${x.permAbs} | بدون إذن ${x.unpermAbs}</div>
-      <div class="wrap" style="max-height:none"><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>عطلة</th><th>حضور</th><th>انصراف</th><th>ساعات فعلية</th><th>إضافي</th><th>تأخير</th><th>ملاحظات</th></tr></thead><tbody>
-      ${x.rows.map(r=>`<tr><td>${r.date}</td><td>${r.dayName}</td><td>${esc(r.status)}</td><td>${esc(r.holiday)}</td><td>${esc(r.in)}</td><td>${esc(r.out)}</td><td>${hm(r.actualMin)}</td><td>${hm(r.ot)}</td><td>${hm(r.delay)}</td><td>${esc(r.notes)}</td></tr>`).join('')}
+      <div class="wrap" style="max-height:none"><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>عطلة</th><th>حضور</th><th>انصراف</th><th>ساعات فعلية</th><th>إضافي</th><th>تأخير</th><th>ملاحظات</th><th>المرفقات</th></tr></thead><tbody>
+      ${x.rows.map(r=>`<tr><td>${r.date}</td><td>${r.dayName}</td><td>${esc(r.status)}</td><td>${esc(r.holiday)}</td><td>${esc(r.in)}</td><td>${esc(r.out)}${r.nextDay ? ' <span style="color:#B45309;font-weight:700">(ثاني يوم)</span>' : ''}</td><td>${hm(r.actualMin)}</td><td>${hm(r.ot)}</td><td>${hm(r.delay)}</td><td>${esc(r.notes)}</td><td style="text-align:right;font-size:12px">${esc((r.fileNames||[]).join("، "))}</td></tr>`).join('')}
       </tbody></table></div></div>`).join('') || '<div class="card">مفيش بيانات هنا لسه 🤷</div>';
   }
 }
@@ -1075,11 +1120,11 @@ async function viewPayroll(){
       <button class="b g" onclick="printPayroll()">طباعة</button>
     </div>
     <div class="muted">الحساب: الأجر اليومي = الأساسي ÷ ${SET.daysInMonth}، وأجر الساعة = اليومي ÷ ${SET.payHoursPerDay}. الإضافي بمعامل ${SET.otMultiplier}. تقريب الإضافي: ${SET.otRounding==='nearest15'?'لأقرب ربع ساعة':SET.otRounding}.</div>
-    <div class="wrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الأساسي</th><th>البدلات</th><th>أيام</th><th>الإضافي</th><th>تعويض العطلات</th><th>بدل الإجازات</th><th>إضافات</th><th>خصم تأخير</th><th>خصم غياب</th><th>خصومات</th><th>الصافي</th><th></th></tr></thead><tbody>
+    <div class="wrap"><table><thead><tr><th>الكود</th><th>الاسم</th><th>الأساسي</th><th>البدلات</th><th>أيام</th><th>الإضافي</th><th>تعويض العطلات</th><th>بدل الإجازات</th><th>إضافات</th><th>خصم تأخير</th><th>خصم غياب</th><th>خصومات</th><th>الصافي</th><th>المرفقات</th><th></th></tr></thead><tbody>
     ${d.rows.map(r=>`<tr>
       <td>${esc(r.empId)}</td><td>${esc(r.name)}${r.salaryMissing?' <span class="tag" style="background:#fde8c8">الراتب غير مسجل</span>':''}</td>
       <td>${fmt(r.basic)}</td><td>${fmt(r.allowances)}</td><td>${r.daysAttended}</td><td>${fmt(r.otPay)}</td><td>${fmt(r.holidayPay)}</td><td>${fmt(r.unusedCash)}</td>
-      <td>${fmt(r.extraAdd)}</td><td>${fmt(r.delayDed)}</td><td>${fmt(r.absDed)}</td><td>${fmt(r.extraDeduct)}</td><td><b>${fmt(r.net)}</b></td>
+      <td>${fmt(r.extraAdd)}</td><td>${fmt(r.delayDed)}</td><td>${fmt(r.absDed)}</td><td>${fmt(r.extraDeduct)}</td><td><b>${fmt(r.net)}</b></td><td style="text-align:right;font-size:12px">${esc((r.rows||[]).flatMap(x => x.fileNames||[]).join("، ") || "—")}</td>
       <td class="noprint"><button class="b g" onclick='decide(${JSON.stringify(r).replace(/'/g,"&#39;")})'>قرارات وتعديل</button></td></tr>`).join('')||'<tr><td colspan=14>مفيش بيانات هنا لسه 🤷</td></tr>'}
     </tbody></table></div>
   </div>`;
@@ -1320,7 +1365,7 @@ async function saveSettings(){
 }
 async function holUpdate(){
   if (!confirm('نحدّث العطلات الرسمية والأعياد للسنة دي والجاية؟ (العطلات اللي إنت أضفتها بنفسك مش هتتمسح)')) return;
-  try { const r = await api('POST','/api/holidays/update'); HOL = (await api('GET','/api/bootstrap')).holidays; alert(`تمام! اتضاف ${r.added} عطلة جديدة 🎉`); viewSettings(); }
+  try { const r = await api('POST','/api/holidays/update'); await Off.syncNow(); HOL = (await api('GET','/api/bootstrap')).holidays; alert(`تمام! اتضاف ${r.added} عطلة جديدة 🎉`); viewSettings(); }
   catch (e) { alert(e.message); }
 }
 function addHolRow(){ $('#holBody').insertAdjacentHTML('beforeend', `<tr><td><input type="date" class="hd"></td><td><input class="hn" style="min-width:260px"></td></tr>`); }

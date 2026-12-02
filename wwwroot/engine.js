@@ -114,9 +114,10 @@
     const st = data.settings;
     const list = filterAtt(data, q, from, to).slice().sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0);
     for (const a of list) {
-      if (!res[a.empId]) res[a.empId] = { empId: a.empId, name: a.empName, job: a.job, daysAttended: 0, officialMin: 0, actualMin: 0, otMin: 0, delayMin: 0, netOtMin: 0, weekly: 0, annual: 0, sick: 0, casual: 0, public: 0, comp: 0, permAbs: 0, unpermAbs: 0 };
+      if (!res[a.empId]) res[a.empId] = { empId: a.empId, name: a.empName, job: a.job, daysAttended: 0, officialMin: 0, actualMin: 0, otMin: 0, delayMin: 0, netOtMin: 0, weekly: 0, annual: 0, sick: 0, casual: 0, public: 0, comp: 0, permAbs: 0, unpermAbs: 0, fileNames: [] };
       const r = res[a.empId];
       const c = classify(a);
+      r.fileNames.push(...(a.files || []).map(f => f.name));
       if (c.k === KIND.Attended) {
         r.daysAttended++;
         r.officialMin += roundAway(num(a.baseHours) * 60);
@@ -168,6 +169,7 @@
       const c = classify(a);
       const dn = dayName(a.date);
       const row = {
+        fileNames: (a.files || []).map(f => f.name), nextDay: !!a.nextDay,
         date: a.date, dayName: dn, status: '', in: a.in || '', out: a.out || '', holiday: a.holiday || '', leaveType: a.leaveType || '',
         baseMin: roundAway(num(a.baseHours) * 60), actualMin: num(a.actualMin), otRaw: 0, ot: 0, delay: 0,
         otPay: 0, delayDed: 0, absDed: 0, permAbs: c.k === KIND.PermAbs, unpermAbs: c.k === KIND.UnpermAbs, notes: a.notes || ''

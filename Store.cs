@@ -36,6 +36,8 @@ public class Store
             if (File.Exists(seed)) { Import(File.ReadAllText(seed), "استيراد أولي"); }
             else Save();
         }
+        foreach (var a in Data.Attendance.Where(x => string.IsNullOrEmpty(x.Branch)))
+            a.Branch = Data.Employees.FirstOrDefault(e => e.Id == a.EmpId)?.Branch ?? "";
         if (Data.Settings.CompanyName == "اسم الشركة" || string.IsNullOrWhiteSpace(Data.Settings.CompanyName)) { Data.Settings.CompanyName = "سابليكو"; Save(); }
     }
 
@@ -63,6 +65,16 @@ public class Store
         }
     }
 
+    public string AttachDir => Path.Combine(Dir, "attachments");
+
+    static void CopyDir(string src, string dst)
+    {
+        if (!Directory.Exists(src)) return;
+        Directory.CreateDirectory(dst);
+        foreach (var f in Directory.GetFiles(src)) File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), true);
+        foreach (var d in Directory.GetDirectories(src)) CopyDir(d, Path.Combine(dst, Path.GetFileName(d)));
+    }
+
     public string Backup(string reason = "")
     {
         lock (Lock)
@@ -70,7 +82,7 @@ public class Store
             Save();
             var name = $"backup-{DateTime.Now:yyyyMMdd-HHmmss}{(reason == "" ? "" : "-" + reason)}.json";
             File.Copy(File_, Path.Combine(BackupDir, name), true);
-            try { if (!string.IsNullOrWhiteSpace(Data.Settings.BackupFolder) && Directory.Exists(Data.Settings.BackupFolder)) File.Copy(File_, Path.Combine(Data.Settings.BackupFolder, name), true); } catch { }
+            try { if (!string.IsNullOrWhiteSpace(Data.Settings.BackupFolder) && Directory.Exists(Data.Settings.BackupFolder)) { File.Copy(File_, Path.Combine(Data.Settings.BackupFolder, name), true); CopyDir(AttachDir, Path.Combine(Data.Settings.BackupFolder, "attachments")); } } catch { }
             var files = new DirectoryInfo(BackupDir).GetFiles("backup-*.json").OrderByDescending(f => f.CreationTimeUtc).ToList();
             foreach (var f in files.Skip(Math.Max(5, Data.Settings.BackupKeep))) { try { f.Delete(); } catch { } }
             return name;
@@ -96,6 +108,7 @@ public class Store
             {
                 if (Data.Attendance.Any(x => x.EmpId == a.EmpId && x.Date == a.Date)) continue;
                 a.LeaveType = LeaveTypes.Normalize(a.LeaveType);
+                if (string.IsNullOrEmpty(a.Branch)) a.Branch = Data.Employees.FirstOrDefault(e => e.Id == a.EmpId)?.Branch ?? "";
                 if (a.BaseHours <= 0) a.BaseHours = 9;
                 Engine.Recalc(a);
                 if (a.Key == "") a.Key = Guid.NewGuid().ToString("N");

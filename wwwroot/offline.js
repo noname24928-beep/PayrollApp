@@ -2,7 +2,7 @@
 const Off = (() => {
   const EN = (typeof PayEngine !== 'undefined') ? PayEngine : require('./engine.js');
   const KIND = EN.KIND, LT = EN.LT;
-  const SERVER_ONLY = [/^\/api\/users/, /^\/api\/audit/, /^\/api\/backup/, /^\/api\/import/, /^\/api\/password/, /^\/api\/export\//];
+  const SERVER_ONLY = [/^\/api\/users/, /^\/api\/audit/, /^\/api\/backup/, /^\/api\/import/, /^\/api\/password/, /^\/api\/export\//, /^\/api\/holidays\/update/, /^\/api\/attendance\/[^\/]+\/files/];
 
   // ---------------------------------------------------------------- تخزين
   const KV = (() => {
@@ -114,7 +114,7 @@ const Off = (() => {
       if (!e) throw err('اختر موظفاً صحيحاً');
       const m = checkAtt(d, body.date, num(body.baseHours), body.in, body.out); if (m) throw err(m);
       if (d.attendance.some(x => x.empId === e.id && x.date === body.date)) throw err(`هذا الموظف مسجل بالفعل في ${body.date} ولا يمكن تكراره. استخدم تعديل الحضور.`, 409);
-      const a = Object.assign({}, body, { key: uid(), empId: e.id, empName: e.name, job: e.job, holiday: body.holiday || '', deducted: '' });
+      const a = Object.assign({}, body, { key: uid(), empId: e.id, empName: e.name, job: e.job, holiday: body.holiday || '', deducted: '', branch: body.branch || e.branch || '' });
       if (!a.holiday) { const h = EN.holidayName(d, a.date); if (h.found) a.holiday = h.name; }
       normAtt(a);
       const warn = applyLeave(d, a);
@@ -130,6 +130,7 @@ const Off = (() => {
       const date = n.date || a.date;
       const m = checkAtt(d, date, num(n.baseHours), n.in, n.out); if (m) { applyLeave(d, a); throw err(m); }
       if (d.attendance.some(x => x.key !== key && x.empId === a.empId && x.date === date)) { applyLeave(d, a); throw err('يوجد سجل آخر لنفس الموظف في هذا التاريخ', 409); }
+      if (n.branch) a.branch = n.branch;
       Object.assign(a, { date, baseHours: n.baseHours, in: n.in, out: n.out, leaveType: n.leaveType, notes: n.notes, absPerm: !!n.absPerm, absUnperm: !!n.absUnperm, nextDay: !!n.nextDay, holiday: n.holiday || a.holiday });
       normAtt(a);
       const warn = applyLeave(d, a);
@@ -397,6 +398,22 @@ const Off = (() => {
   async function pushOutbox() {
     while (S.outbox.length) {
       const op = S.outbox[0];
+      if (op.method === 'UPLOAD') {
+        const url = remap(op.url);
+        const bytes = await KV.get('file:' + op.fileId);
+        if (!bytes) { S.outbox.shift(); continue; }
+        try {
+          const init = { method: 'POST', body: new Blob([bytes], { type: op.mime }), credentials: 'same-origin', headers: { 'Content-Type': op.mime } };
+          if (Off.cookie) init.headers.Cookie = Off.cookie;
+          const r = await fetch(url, init);
+          if (r.status === 401) { needLogin = true; notify(); return false; }
+          if (r.status >= 500) return false;
+          if (!r.ok) { const j = await r.json().catch(() => ({})); S.conflicts.push({ at: new Date().toISOString(), op: { method: 'UPLOAD', url, body: null }, message: j.error || 'تعذر رفع المرفق' }); }
+        } catch (e) { setOnline(false); return false; }
+        await KV.set('file:' + op.fileId, undefined);
+        S.outbox.shift();
+        continue;
+      }
       const url = remap(op.url);
       const body = op.body == null ? undefined : JSON.parse(remap(JSON.stringify(op.body)));
       let res;
@@ -450,6 +467,10 @@ const Off = (() => {
   // ---------------------------------------------------------------- الواجهة اللي بتناديها الصفحة
   async function api(method, url, body, opts = {}) {
     const path = new URL(url, 'http://x').pathname;
+    if (method === 'DELETE' && /^\/api\/attendance\/[^\/]+\/files\/pend-/.test(path)) {
+      const parts = path.split('/');
+      return removePending(decodeURIComponent(parts[3]), parts[5]);
+    }
     if (opts.blob || SERVER_ONLY.some(rx => rx.test(path))) {
       try { return await net(method, url, body, opts); }
       catch (e) { if (!e.status) { setOnline(false); throw err('هذه الصفحة تحتاج اتصال بالكمبيوتر'); } throw e; }
@@ -501,12 +522,38 @@ const Off = (() => {
     return r;
   }
 
+  // مرفق من الموبايل: بيتحفظ جوه الموبايل ويترفع أول ما يتصل
+  async function queueUpload(key, file) {
+    const id = 'up-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const bytes = await file.arrayBuffer();
+    await KV.set('file:' + id, bytes);
+    const mime = file.type || 'application/octet-stream';
+    S.outbox.push({ id: uid(), at: new Date().toISOString(), method: 'UPLOAD',
+      url: `/api/attendance/${encodeURIComponent(key)}/files?name=${encodeURIComponent(file.name)}`, fileId: id, mime });
+    const rec = (S.snap && S.snap.attendance || []).find(a => a.key === key);
+    if (rec) { rec.files = rec.files || []; rec.files.push({ id: 'pend-' + id, name: file.name, size: file.size, mime, pending: true, fileId: id }); }
+    await persist();
+    return { pending: true, name: file.name };
+  }
+  // حذف مرفق لسه متبعتش: بيتشال من الموبايل ومن قايمة الرفع
+  async function removePending(key, pid) {
+    const rec = (S.snap && S.snap.attendance || []).find(a => a.key === key);
+    const f = rec && (rec.files || []).find(x => x.id === pid);
+    if (f) {
+      rec.files = rec.files.filter(x => x !== f);
+      S.outbox = S.outbox.filter(o => o.fileId !== f.fileId);
+      await KV.set('file:' + f.fileId, undefined);
+    }
+    await persist();
+    return {};
+  }
+
   // إعادة محاولة التعارضات بتاعة الحضور كمزامنة
   function retryConflicts() {
     const keep = [];
     for (const c of S.conflicts) {
       const u = c.op.url || '';
-      if (/^\/api\/attendance/.test(u)) {
+      if (c.op.method !== 'UPLOAD' && /^\/api\/attendance/.test(u)) {
         const url = u.includes('sync=') ? u : u + (u.includes('?') ? '&' : '?') + 'sync=true';
         S.outbox.push({ id: uid(), at: new Date().toISOString(), method: c.op.method, url, body: c.op.body });
       } else keep.push(c);
@@ -520,7 +567,7 @@ const Off = (() => {
     window.addEventListener('online', () => syncNow());
     syncNow();
   }
-  return { api, load, start, syncNow, retryConflicts, onStatus: f => { listeners.push(f); f(status()); }, status, cookie: null, _S: () => S, _setS: x => { S = x; } };
+  return { api, load, start, syncNow, retryConflicts, queueUpload, onStatus: f => { listeners.push(f); f(status()); }, status, cookie: null, _S: () => S, _setS: x => { S = x; } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Off;
 else window.Off = Off;

@@ -6,6 +6,7 @@ using System.Text.Json;
 using PayrollApp;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 30L * 1024 * 1024);
 string Arg(string name, string def) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : def; }
 var port = int.Parse(Arg("--port", Environment.GetEnvironmentVariable("PAYROLL_PORT") ?? "5080"));
 var dataDir = Arg("--data", Environment.GetEnvironmentVariable("PAYROLL_DATA") ?? Path.Combine(AppContext.BaseDirectory, "data"));
@@ -47,7 +48,7 @@ AppData Scope(AppData d, User u)
     {
         Version = d.Version, Settings = d.Settings, Holidays = d.Holidays, Users = d.Users, Audit = d.Audit, ImportNotes = d.ImportNotes,
         Employees = d.Employees.Where(e => ids.Contains(e.Id)).ToList(),
-        Attendance = d.Attendance.Where(a => ids.Contains(a.EmpId)).ToList(),
+        Attendance = d.Attendance.Where(a => a.Branch == u.Branch).ToList(),
         Decisions = d.Decisions.Where(x => ids.Contains(x.EmpId)).ToList(),
         Shifts = d.Shifts.Where(x => ids.Contains(x.EmpId)).ToList(),
         Evals = d.Evals.Where(x => ids.Contains(x.EmpId)).ToList(),
@@ -283,6 +284,8 @@ Req(app.MapPost("/api/attendance", (Att a, bool? sync, HttpContext c) => store.W
     if (e == null) return Err("اختر موظفاً صحيحاً");
     if (!SeesEmp(Cur(c), e)) return Err("هذا الموظف في فرع آخر", 403);
     a.EmpId = e.Id; a.EmpName = e.Name; a.Job = e.Job;
+    a.Branch = string.IsNullOrWhiteSpace(a.Branch) ? e.Branch : a.Branch.Trim();
+    if (Cur(c).Role != "admin" && !string.IsNullOrEmpty(Cur(c).Branch)) a.Branch = Cur(c).Branch;
     var m = CheckAtt(d, a); if (m != "") return Err(m);
     var dup = d.Attendance.FirstOrDefault(x => x.EmpId == a.EmpId && x.Date == a.Date);
     if (dup != null)
@@ -314,7 +317,7 @@ Req(app.MapPut("/api/attendance/{key}", (string key, Att n, bool? sync, HttpCont
 {
     var a = d.Attendance.FirstOrDefault(x => x.Key == key);
     if (a == null) return sync == true ? Results.Ok() : Err("السجل غير موجود", 404);
-    { var ae = d.Employees.FirstOrDefault(x => x.Id == a.EmpId); if (ae != null && !SeesEmp(Cur(c), ae)) return Err("هذا السجل في فرع آخر", 403); }
+    if (Cur(c).Role != "admin" && !string.IsNullOrEmpty(Cur(c).Branch) && a.Branch != Cur(c).Branch) return Err("هذا السجل في فرع آخر", 403);
     if (Locked(d, a.Date)) return Err($"هذه الفترة مقفلة (حتى {d.Settings.LockedUntil}).", 403);
     RevertLeave(d, a);
     a.Date = string.IsNullOrWhiteSpace(n.Date) ? a.Date : n.Date;
@@ -322,6 +325,7 @@ Req(app.MapPut("/api/attendance/{key}", (string key, Att n, bool? sync, HttpCont
     if (m != "") return Err(m);
     if (d.Attendance.Any(x => x.Key != key && x.EmpId == a.EmpId && x.Date == a.Date)) return Err("يوجد سجل آخر لنفس الموظف في هذا التاريخ", 409);
     a.BaseHours = n.BaseHours; a.In = n.In; a.Out = n.Out; a.LeaveType = n.LeaveType; a.Notes = n.Notes;
+    if (!string.IsNullOrWhiteSpace(n.Branch)) a.Branch = n.Branch.Trim();
     a.AbsPerm = n.AbsPerm; a.AbsUnperm = n.AbsUnperm; a.NextDay = n.NextDay; a.Holiday = n.Holiday ?? a.Holiday;
     NormAtt(a);
     var warn = ApplyLeave(d, a);
@@ -333,10 +337,11 @@ Req(app.MapDelete("/api/attendance/{key}", (string key, bool? sync, HttpContext 
 {
     var a = d.Attendance.FirstOrDefault(x => x.Key == key);
     if (a == null) return sync == true ? Results.Ok() : Err("السجل غير موجود", 404);
-    { var ae = d.Employees.FirstOrDefault(x => x.Id == a.EmpId); if (ae != null && !SeesEmp(Cur(c), ae)) return Err("هذا السجل في فرع آخر", 403); }
+    if (Cur(c).Role != "admin" && !string.IsNullOrEmpty(Cur(c).Branch) && a.Branch != Cur(c).Branch) return Err("هذا السجل في فرع آخر", 403);
     if (Locked(d, a.Date)) return Err($"هذه الفترة مقفلة (حتى {d.Settings.LockedUntil}).", 403);
     RevertLeave(d, a);
     d.Attendance.Remove(a);
+    try { var ad = Path.Combine(store.AttachDir, key); if (Directory.Exists(ad)) Directory.Delete(ad, true); } catch { }
     store.Audit(Cur(c).Username, "حذف حضور", $"{a.EmpId} - {a.EmpName} - {a.Date}");
     return Results.Ok();
 })), "attendance.delete");
@@ -631,6 +636,70 @@ app.MapGet("/api/export/tips/{id}.xlsx", (string id) => store.Read(d =>
     return t == null ? Results.NotFound() : Xl(Exports.Tips(d, t), $"Tips_{t.From}_{t.To}.xlsx");
 }));
 app.MapPost("/api/export/schedule.xlsx", (SchedIn s, HttpContext c) => RS(c, d => Xl(Exports.Schedule(d, s), $"Schedule_{s.WeekStart}.xlsx")));
+
+// ---------------------------------------------------------------- مرفقات الحضور (روشتة، شهادة، أي ملف)
+var MimeMap = new Dictionary<string, string>
+{
+    [".pdf"] = "application/pdf", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png", [".gif"] = "image/gif",
+    [".webp"] = "image/webp", [".heic"] = "image/heic", [".doc"] = "application/msword",
+    [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document", [".xls"] = "application/vnd.ms-excel",
+    [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", [".txt"] = "text/plain"
+};
+const long MaxFileBytes = 25L * 1024 * 1024;
+
+app.MapPost("/api/attendance/{key}/files", async (string key, string name, HttpContext c) =>
+{
+    if (!Auth.CanU(Cur(c), "attendance.write")) return Err("ليس لديك صلاحية لهذه العملية", 403);
+    var rec = store.Read(d => d.Attendance.FirstOrDefault(x => x.Key == key));
+    if (rec == null) return Err("السجل غير موجود", 404);
+    var ae = store.Read(d => d.Employees.FirstOrDefault(x => x.Id == rec.EmpId));
+    if (ae != null && !SeesEmp(Cur(c), ae)) return Err("هذا السجل في فرع آخر", 403);
+    if (c.Request.ContentLength is long cl && cl > MaxFileBytes) return Err("الملف أكبر من 25 ميجا", 413);
+    using var ms = new MemoryStream();
+    await c.Request.Body.CopyToAsync(ms);
+    if (ms.Length == 0) return Err("الملف فاضي");
+    if (ms.Length > MaxFileBytes) return Err("الملف أكبر من 25 ميجا", 413);
+    var safe = new string((name ?? "").Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch).ToArray()).Trim();
+    if (safe.Length == 0) safe = "ملف";
+    var ext = Path.GetExtension(safe).ToLowerInvariant();
+    var f = new AttFile
+    {
+        Id = Guid.NewGuid().ToString("N")[..10], Name = safe, Size = ms.Length,
+        Mime = MimeMap.TryGetValue(ext, out var mm) ? mm : "application/octet-stream",
+        At = DateTime.Now.ToString("yyyy-MM-dd HH:mm")
+    };
+    var dir = Path.Combine(store.AttachDir, key);
+    Directory.CreateDirectory(dir);
+    await File.WriteAllBytesAsync(Path.Combine(dir, f.Id + ext), ms.ToArray());
+    store.Write(d => { var r = d.Attendance.FirstOrDefault(x => x.Key == key); if (r != null) r.Files.Add(f); });
+    store.Audit(Cur(c).Username, "رفع مرفق", $"{rec.EmpName} - {rec.Date} - {safe}");
+    return Results.Ok(f);
+});
+
+app.MapGet("/api/attendance/{key}/files/{fid}", (string key, string fid, HttpContext c) =>
+{
+    var rec = store.Read(d => d.Attendance.FirstOrDefault(x => x.Key == key));
+    if (rec == null) return Results.NotFound();
+    var ae = store.Read(d => d.Employees.FirstOrDefault(x => x.Id == rec.EmpId));
+    if (ae != null && !SeesEmp(Cur(c), ae)) return Err("هذا السجل في فرع آخر", 403);
+    var f = rec.Files.FirstOrDefault(x => x.Id == fid);
+    if (f == null) return Results.NotFound();
+    var path = Path.Combine(store.AttachDir, key, fid + Path.GetExtension(f.Name).ToLowerInvariant());
+    if (!File.Exists(path)) return Results.NotFound();
+    return Results.File(path, f.Mime, f.Name);
+});
+
+Req(app.MapDelete("/api/attendance/{key}/files/{fid}", (string key, string fid, HttpContext c) => store.Write(d =>
+{
+    var r = d.Attendance.FirstOrDefault(x => x.Key == key);
+    if (r == null) return Err("السجل غير موجود", 404);
+    var f = r.Files.FirstOrDefault(x => x.Id == fid);
+    if (f == null) return Err("الملف غير موجود", 404);
+    try { var path = Path.Combine(store.AttachDir, key, fid + Path.GetExtension(f.Name).ToLowerInvariant()); if (File.Exists(path)) File.Delete(path); } catch { }
+    r.Files.Remove(f);
+    store.Audit(Cur(c).Username, "حذف مرفق", $"{r.EmpName} - {r.Date} - {f.Name}");
+    return Results.Ok();
+})), "attendance.write");
 
 // ---------------------------------------------------------------- تحديث العطلات تلقائياً
 var holTimer = new Timer(_ => { try { HolidayUpdater.Check(store); } catch { } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(1));
