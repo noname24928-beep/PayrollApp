@@ -548,6 +548,11 @@ const Off = (() => {
     return {};
   }
 
+  // التغييرات اللي اترفضت: عرضها وتجاهلها
+  function getConflicts() { return S.conflicts.slice(); }
+  async function discardConflict(i) { S.conflicts.splice(i, 1); await persist(); }
+  async function discardAllConflicts() { S.conflicts = []; await persist(); }
+
   // إعادة محاولة التعارضات بتاعة الحضور كمزامنة
   function retryConflicts() {
     const keep = [];
@@ -567,7 +572,7 @@ const Off = (() => {
     window.addEventListener('online', () => syncNow());
     syncNow();
   }
-  return { api, load, start, syncNow, retryConflicts, queueUpload, onStatus: f => { listeners.push(f); f(status()); }, status, cookie: null, _S: () => S, _setS: x => { S = x; } };
+  return { api, load, start, syncNow, retryConflicts, getConflicts, discardConflict, discardAllConflicts, queueUpload, onStatus: f => { listeners.push(f); f(status()); }, status, cookie: null, _S: () => S, _setS: x => { S = x; } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Off;
 else window.Off = Off;

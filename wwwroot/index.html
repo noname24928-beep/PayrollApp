@@ -147,7 +147,7 @@ dialog::backdrop{background:rgba(2,6,23,.45);backdrop-filter:blur(3px)}
 </style>
 </head>
 <body>
-<header><span class="brand">س</span><h1 id="title">سابليكو</h1><select id="branchSel" class="chip" style="color:#0F172A;background:#fff;display:none" onchange="setBranch(this.value)"></select><span id="who" class="muted" style="color:#cfe8d5"></span><button id="radioBtn" class="chip" onclick="radioToggle()" title="إذاعة القرآن">📻</button><button id="syncNow" class="chip" onclick="manualSync()" title="مزامنة فورية">🔄 مزامنة</button><span id="syncBadge" onclick="syncClick()" style="font-size:12px;background:rgba(255,255,255,.15);padding:4px 8px;border-radius:10px;cursor:pointer;white-space:nowrap">…</span><button class="b g noprint" onclick="logout()" id="outBtn" style="display:none">خروج</button></header>
+<header><span class="brand">س</span><h1 id="title">سابليكو</h1><select id="branchSel" class="chip" style="color:#0F172A;background:#fff;display:none" onchange="setBranch(this.value)"></select><span id="who" class="muted" style="color:#cfe8d5"></span><button id="radioBtn" class="chip" onclick="radioToggle()" title="إذاعة القرآن">📻</button><button id="syncNow" class="chip" onclick="manualSync()" title="مزامنة فورية">🔄 مزامنة</button><button class="chip" onclick="runDiagnostics()" title="فحص الأعطال">🩺 فحص</button><span id="syncBadge" onclick="syncClick()" style="font-size:12px;background:rgba(255,255,255,.15);padding:4px 8px;border-radius:10px;cursor:pointer;white-space:nowrap">…</span><button class="b g noprint" onclick="logout()" id="outBtn" style="display:none">خروج</button></header>
 <nav id="nav" class="hide noprint"></nav>
 <main>
   <div id="login" class="card hide">
@@ -190,12 +190,98 @@ async function api(method, url, body, opts={}) {
   try { return await Off.api(method, url, body, opts); }
   catch (e) { if (e.status === 401) showLogin(); throw e; }
 }
+// ---------------------------------------------------------------- فحص الأعطال
+const DIAG_ICON = { ok: '✅', warn: '⚠️', fail: '❌' };
+async function runDiagnostics(){
+  dlg.showModal();
+  $('#dlgBody').innerHTML = '<h2>🩺 فحص الأعطال</h2><div class="muted">بنفحص الاتصال والبيانات والكمبيوتر... ثواني</div>';
+  const items = [];
+  const add = (st, title, cause = '', fix = '') => items.push({ st, title, cause, fix });
+
+  if (!navigator.onLine) add('fail', 'الجهاز مفيهوش إنترنت', 'الواي فاي أو بيانات الموبايل مقفولة', 'شغّل الواي فاي أو البيانات، وتأكد إن Tailscale شغال');
+  if (!window.isSecureContext) add('warn', 'الرابط مش HTTPS', 'الدخول بدون نت ورفع الملفات بيحتاجوا رابط آمن', 'افتح البرنامج من رابط Tailscale اللي بيبدأ بـ https://');
+  if (!(window.crypto && crypto.subtle)) add('warn', 'المتصفح مش بيدعم التشفير المطلوب', '', 'افتح البرنامج من Chrome أو Edge محدّث');
+  if (!('serviceWorker' in navigator)) add('warn', 'المتصفح مش بيدعم العمل بدون نت', '', 'استخدم Chrome أو Edge محدّث');
+
+  let srv = null;
+  try {
+    const t0 = Date.now();
+    const r = await fetch('/api/diagnostics', { credentials: 'same-origin' });
+    if (r.status === 401) add('fail', 'انتهت جلسة الدخول', 'الكمبيوتر مش متعرف عليك', 'سجّل خروج ودخول وانت متصل');
+    else if (r.ok) { srv = await r.json(); add('ok', 'الجهاز واصل للكمبيوتر', `زمن الرد ${Date.now() - t0} مللي ثانية`); }
+    else add('fail', 'الكمبيوتر رد بخطأ', 'كود ' + r.status, 'اقفل البرنامج وشغّله تاني');
+  } catch (e) {
+    add('fail', 'الجهاز مش واصل للكمبيوتر', 'البرنامج مقفول على الكمبيوتر، أو الكمبيوتر نايم، أو Tailscale مقفول على واحد منهم',
+      'شغّل PayrollServer على الكمبيوتر، وتأكد إن Tailscale Connected على الاتنين، وإن الكمبيوتر مش نايم');
+  }
+  if (srv) {
+    const diffMin = Math.abs((new Date(srv.serverTime.replace(' ', 'T')) - new Date()) / 60000);
+    if (diffMin > 5) add('warn', 'ساعة الجهاز مش مظبوطة', `الفرق ${Math.round(diffMin)} دقيقة عن الكمبيوتر`, 'فعّل الوقت التلقائي من إعدادات الجهاز');
+    srv.checks.forEach(c => add(c.status, c.title, c.cause, c.fix));
+  }
+
+  const st = Off.status();
+  if (st.needLogin) add('fail', 'الجلسة مع الكمبيوتر انتهت', '', 'سجّل خروج ودخول وانت متصل');
+  if (!st.hasData) add('fail', 'مفيش نسخة محلية على الجهاز', 'الجهاز مالوش بيانات محفوظة يشتغل بيها من غير نت', 'افتح البرنامج وانت متصل مرة على الأقل');
+  else {
+    const hours = st.lastSync ? (Date.now() - new Date(st.lastSync)) / 3600000 : 9999;
+    if (hours > 24) add('warn', 'آخر مزامنة من أكتر من 24 ساعة', st.lastSync ? new Date(st.lastSync).toLocaleString('ar-EG') : 'مفيش مزامنة اتعملت', 'اضغط 🔄 مزامنة وانت متصل');
+    else add('ok', 'البيانات المحلية محدّثة', st.lastSync ? 'آخر مزامنة: ' + new Date(st.lastSync).toLocaleString('ar-EG') : '');
+  }
+  if (st.pending) add('warn', `${st.pending} تغيير مستني يتبعت`, 'التغييرات اتحفظت عندك ولسه متبعتتش للكمبيوتر', 'اتصل بالكمبيوتر واضغط 🔄 مزامنة');
+  if (st.conflicts) add('fail', `${st.conflicts} تغيير اترفض من الكمبيوتر`, 'الكمبيوتر رفضهم وقت المزامنة', 'اضغط على مؤشر المزامنة واقرأ سبب كل رفض');
+  if (SET && !SET.radioUrl) add('warn', 'رابط الإذاعة مش متحدد', '', 'الإعدادات ← رابط إذاعة القرآن');
+  if (!items.some(i => i.st !== 'ok')) add('ok', 'مفيش أي مشكلة دلوقتي 🎉');
+
+  const fails = items.filter(i => i.st === 'fail').length, warns = items.filter(i => i.st === 'warn').length;
+  window._diagText = items.map(i => `${DIAG_ICON[i.st]} ${i.title}${i.cause ? '\nالسبب: ' + i.cause : ''}${i.fix ? '\nالحل: ' + i.fix : ''}`).join('\n\n');
+  $('#dlgBody').innerHTML = `<h2>🩺 نتيجة الفحص</h2>
+    <div class="muted">${fails} مشكلة · ${warns} تحذير · ${items.length - fails - warns} تمام</div>
+    <div style="max-height:58vh;overflow:auto;margin-top:8px">${items.map(i => `<div class="card" style="margin:8px 0;padding:12px">
+      <div style="font-weight:800">${DIAG_ICON[i.st]} ${esc(i.title)}</div>
+      ${i.cause ? `<div class="muted" style="margin-top:4px">السبب: ${esc(i.cause)}</div>` : ''}
+      ${i.fix ? `<div style="margin-top:4px;color:#0F766E;font-weight:600">الحل: ${esc(i.fix)}</div>` : ''}</div>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="b g" onclick="copyDiag()">📋 نسخ التقرير</button><button class="b" onclick="runDiagnostics()">🔁 أعد الفحص</button><button class="b g" onclick="dlg.close()">إغلاق</button></div>`;
+}
+async function copyDiag(){
+  try { await navigator.clipboard.writeText(window._diagText || ''); alert('اتنسخ التقرير ✅ تقدر تبعته لأي حد يساعدك'); }
+  catch (e) { alert('تعذر النسخ تلقائياً، حدد النص من الشاشة وانسخه'); }
+}
+
 function syncClick(){
   const st = Off.status();
-  if (st.needLogin) { alert('انتهت جلسة الاتصال بالكمبيوتر. سجّل خروج ودخول وأنت متصل بالشبكة/الإنترنت.'); return; }
-  if (st.conflicts && confirm(`فيه ${st.conflicts} تغيير اترفض في المزامنة. نعيد محاولتهم كتعديل على السجلات الموجودة؟`)) { Off.retryConflicts(); return; }
+  if (st.needLogin) { alert('انتهت جلسة الاتصال. سجّل خروج ودخول وانت متصل.'); return; }
+  if (st.conflicts) { conflictsDialog(); return; }
   Off.syncNow();
 }
+function opLabel(op){
+  const u = op.url || '', b = op.body || {}, m = op.method;
+  if (m === 'UPLOAD' || (/^\/api\/attendance\/[^\/]+\/files/.test(u))) return m === 'DELETE' ? 'حذف مرفق' : 'رفع مرفق';
+  if (u.startsWith('/api/attendance')) return (m === 'POST' ? 'تسجيل حضور' : m === 'PUT' ? 'تعديل حضور' : 'حذف حضور') + (b.date ? ` — ${b.date}` : '') + (b.empId ? ` — كود ${b.empId}` : '');
+  if (u.startsWith('/api/employees')) return (m === 'POST' ? 'إضافة موظف' : m === 'DELETE' ? 'حذف موظف' : 'تعديل موظف') + (b.name ? ` — ${b.name}` : '');
+  if (u.startsWith('/api/payroll/decision')) return 'قرار مرتب' + (b.empId ? ` — كود ${b.empId}` : '');
+  if (u.startsWith('/api/tips')) return 'توزيع التبس';
+  if (u.startsWith('/api/evals')) return 'تقييم موظف';
+  if (u.startsWith('/api/schedule')) return 'جدول الشيفتات';
+  if (u.startsWith('/api/holidays')) return 'العطلات الرسمية';
+  if (u.startsWith('/api/settings')) return 'الإعدادات';
+  return `${m} ${u}`;
+}
+function conflictsDialog(){
+  const list = Off.getConflicts();
+  dlg.showModal();
+  $('#dlgBody').innerHTML = `<h2>التغييرات اللي اترفضت ⚠</h2>
+   <div class="muted">دي تغييرات اتعملت وانت أوفلاين، والكمبيوتر رفضها وقت المزامنة. كل تغيير فيه النوع، والتوقيت، وسبب الرفض.</div>
+   <div style="margin-top:10px;max-height:55vh;overflow:auto">${list.map((c, i) => `<div class="card" style="margin:8px 0;padding:12px">
+      <div style="font-weight:800">${esc(opLabel(c.op))}</div>
+      <div class="err" style="margin:6px 0">السبب: ${esc(c.message || 'غير معروف')}</div>
+      <div class="muted">${c.at ? 'التوقيت: ' + new Date(c.at).toLocaleString('ar-EG') : ''}</div>
+      <div class="row" style="margin-top:6px"><button class="b g" onclick="conflictDiscard(${i})">تجاهل</button></div></div>`).join('') || '<div class="ok">مفيش تعارضات دلوقتي ✅</div>'}</div>
+   <div class="row" style="margin-top:12px">${list.length ? '<button class="b" onclick="conflictRetry()">🔁 إعادة المحاولة</button><button class="b g" onclick="conflictDiscardAll()">تجاهل الكل</button>' : ''}<button class="b g" onclick="dlg.close()">إغلاق</button></div>`;
+}
+async function conflictDiscard(i){ await Off.discardConflict(i); conflictsDialog(); }
+async function conflictDiscardAll(){ if (!confirm('نتجاهل كل التغييرات دي نهائياً؟')) return; await Off.discardAllConflicts(); dlg.close(); }
+async function conflictRetry(){ dlg.close(); await Off.retryConflicts(); }
 Off.onStatus(st => {
   const b = document.getElementById('syncBadge'); if (!b) return;
   let t, bg = 'rgba(255,255,255,.15)';

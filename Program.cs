@@ -637,6 +637,58 @@ app.MapGet("/api/export/tips/{id}.xlsx", (string id) => store.Read(d =>
 }));
 app.MapPost("/api/export/schedule.xlsx", (SchedIn s, HttpContext c) => RS(c, d => Xl(Exports.Schedule(d, s), $"Schedule_{s.WeekStart}.xlsx")));
 
+// ---------------------------------------------------------------- فحص الأعطال (الكمبيوتر)
+app.MapGet("/api/diagnostics", (HttpContext c) =>
+{
+    var list = new List<object>();
+    void Add(string st, string title, string cause = "", string fix = "") => list.Add(new { status = st, title, cause, fix });
+    long DirSize(string dir) => Directory.Exists(dir) ? new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) : 0;
+
+    try
+    {
+        var probe = Path.Combine(dataDir, ".probe");
+        File.WriteAllText(probe, "ok"); File.Delete(probe);
+        Add("ok", "ملف البيانات بيتكتب عادي");
+    }
+    catch (Exception e)
+    {
+        Add("fail", "البرنامج مش قادر يكتب في فولدر البيانات", e.Message, "شغّل البرنامج من فولدر على سطح المكتب أو المستندات، مش من Program Files");
+    }
+
+    try
+    {
+        var drive = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dataDir)) ?? "C:\\");
+        var freeGb = drive.AvailableFreeSpace / 1073741824.0;
+        if (freeGb < 1) Add("fail", "المساحة الفاضية على الهارد قليلة جداً", $"فاضل {freeGb:0.0} جيجا", "امسح ملفات أو فضّي مساحة عشان النسخ الاحتياطي ميفشلش");
+        else if (freeGb < 5) Add("warn", "المساحة الفاضية على الهارد قليلة", $"فاضل {freeGb:0.0} جيجا", "راجع الملفات الكبيرة على الهارد");
+        else Add("ok", "مساحة الهارد كويسة", $"فاضل {freeGb:0.0} جيجا");
+    }
+    catch { }
+
+    var bf = store.Read(d => d.Settings.BackupFolder);
+    if (string.IsNullOrWhiteSpace(bf)) Add("warn", "مجلد النسخ الاحتياطي مش متحدد", "النسخ بتتحفظ جوه البرنامج بس", "الإعدادات ← التنبيهات والنسخ الاحتياطي ← حط مسار مجلد جوه Google Drive for Desktop");
+    else if (!Directory.Exists(bf)) Add("fail", "مجلد النسخ الاحتياطي مش موجود", bf, "اتأكد إن Google Drive for Desktop شغال، وإن المسار صح، أو اختار مجلد تاني");
+    else Add("ok", "مجلد النسخ الاحتياطي موجود", bf);
+
+    var last = new DirectoryInfo(Path.Combine(dataDir, "backups")).GetFiles("backup-*.json").OrderByDescending(f => f.CreationTime).FirstOrDefault();
+    if (last == null) Add("warn", "مفيش نسخة احتياطية لسه", "", "اضغط «نسخة الآن» في الإعدادات");
+    else if ((DateTime.Now - last.CreationTime).TotalHours > 30) Add("warn", "آخر نسخة احتياطية من أكتر من يوم", last.CreationTime.ToString("yyyy-MM-dd HH:mm"), "اتأكد إن البرنامج مفتوح عشان يعمل النسخة اليومية، أو اضغط «نسخة الآن»");
+    else Add("ok", "النسخة الاحتياطية حديثة", last.CreationTime.ToString("yyyy-MM-dd HH:mm"));
+
+    var hy = store.Read(d => d.Settings.HolidaysYear);
+    if (hy < DateTime.Now.Year) Add("warn", "العطلات الرسمية متحدثتش للسنة دي", "", "الإعدادات ← العطلات الرسمية ← 🔄 حدّث العطلات");
+    else Add("ok", "العطلات الرسمية محدّثة");
+
+    var admins = store.Read(d => d.Users.Count(u => u.Active && u.Role == "admin"));
+    if (admins == 0) Add("fail", "مفيش مدير نشط", "", "الدخول بمدير فعّال، أو أنشئ مستخدم مدير من تبويب المستخدمون");
+    else Add("ok", "المدير متفعّل", $"عدد المديرين النشطين: {admins}");
+
+    var attMb = DirSize(store.AttachDir) / 1048576.0;
+    Add("ok", "المرفقات محفوظة", $"الحجم الكلي {attMb:0.0} ميجا");
+
+    return Results.Ok(new { serverTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), checks = list });
+});
+
 // ---------------------------------------------------------------- مرفقات الحضور (روشتة، شهادة، أي ملف)
 var MimeMap = new Dictionary<string, string>
 {
