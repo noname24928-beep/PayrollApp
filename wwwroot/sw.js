@@ -1,5 +1,5 @@
 // نسخة بسيطة: تحفظ هيكل الصفحة عشان تفتح أسرع، والبيانات دايماً من السيرفر
-const CACHE = 'payroll-shell-v3';
+const CACHE = 'payroll-shell-v6';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/manifest.json', '/icon-192.png', '/engine.js', '/offline.js'])).then(() => self.skipWaiting()));
 });

@@ -178,7 +178,7 @@ public static class Auth
     {
         ["admin"] = new[] { "*" },
         ["accountant"] = new[] { "view", "salary", "attendance.write", "attendance.delete", "employees.write", "payroll", "tips.write", "schedule.write", "eval.write" },
-        ["entry"] = new[] { "view", "attendance.write", "employees.write" },
+        ["entry"] = new[] { "view", "attendance.write", "employees.write", "changes.request" },
         ["viewer"] = new[] { "view" }
     };
 

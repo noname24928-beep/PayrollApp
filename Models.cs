@@ -31,6 +31,7 @@ public class AttFile
     public long Size { get; set; }
     public string Mime { get; set; } = "";
     public string At { get; set; } = "";
+    public bool HasThumb { get; set; }                  // صورة مصغّرة متخزنة بجانب الملف
 }
 
 public class Att
@@ -68,6 +69,22 @@ public class ShiftCell
     public bool Off { get; set; }
 }
 
+public class ChangeReq
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Details { get; set; } = "";
+    public string By { get; set; } = "";
+    public string At { get; set; } = "";
+    public string Status { get; set; } = "جديد";     // جديد | قيد التنفيذ | تم | مرفوض
+    public string Note { get; set; } = "";
+    public string HandledBy { get; set; } = "";
+    public string HandledAt { get; set; } = "";
+}
+
+public class UpdFile { public string Path { get; set; } = ""; public string Sha256 { get; set; } = ""; }
+public class UpdateManifest { public string Version { get; set; } = ""; public List<UpdFile> Files { get; set; } = new(); }
+
 public class Holiday { public string Date { get; set; } = ""; public string Name { get; set; } = ""; }
 
 public class Settings
@@ -95,7 +112,8 @@ public class Settings
     public string BackupFolder { get; set; } = "";            // مجلد النسخ (يتزامن مع Google Drive for Desktop)
     public List<string> AlertTimes { get; set; } = new() { "01:00", "10:00" };
     public bool AlertsOn { get; set; } = true;
-    public int HolidaysYear { get; set; } = 0;     // آخر سنة اتحدّثت فيها العطلات تلقائياً
+    public int HolidaysYear { get; set; } = 0;
+    public List<string> Branches { get; set; } = new();   // قايمة الفروع (تتضاف يدوياً)     // آخر سنة اتحدّثت فيها العطلات تلقائياً
     public List<string> Jobs { get; set; } = new() { "مدير فرع", "مدير تشغيل", "مسئول فرع", "شيفات", "مساعدين شيفات", "التصنيع", "الكاشير", "سائقين", "الاستيور" };
 }
 
@@ -182,6 +200,7 @@ public class AppData
     public List<Employee> Employees { get; set; } = new();
     public List<Att> Attendance { get; set; } = new();
     public List<Holiday> Holidays { get; set; } = new();
+    public List<ChangeReq> Changes { get; set; } = new();
     public Settings Settings { get; set; } = new();
     public List<User> Users { get; set; } = new();
     public List<TipsDist> Tips { get; set; } = new();

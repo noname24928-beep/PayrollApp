@@ -17,6 +17,8 @@ public class SummaryRow
 public class DayRow
 {
     public List<string> FileNames { get; set; } = new();
+    public string AttKey { get; set; } = "";
+    public List<AttFile> Files { get; set; } = new();
     public bool NextDay { get; set; }
     public string Date { get; set; } = ""; public string DayName { get; set; } = ""; public string Status { get; set; } = "";
     public string In { get; set; } = ""; public string Out { get; set; } = ""; public string Holiday { get; set; } = "";
@@ -195,7 +197,7 @@ public static class Engine
             var dd = D(a.Date) ?? new DateOnly(2000, 1, 1);
             var row = new DayRow
             {
-                Date = a.Date, DayName = DayName(dd), In = a.In, Out = a.Out, Holiday = a.Holiday, LeaveType = a.LeaveType, FileNames = a.Files.Select(f => f.Name).ToList(), NextDay = a.NextDay,
+                Date = a.Date, DayName = DayName(dd), In = a.In, Out = a.Out, Holiday = a.Holiday, LeaveType = a.LeaveType, FileNames = a.Files.Select(f => f.Name).ToList(), NextDay = a.NextDay, AttKey = a.Key, Files = a.Files.ToList(),
                 BaseMin = 0, ActualMin = a.ActualMin, Notes = a.Notes,
                 PermAbs = k == Kind.PermAbs, UnpermAbs = k == Kind.UnpermAbs
             };

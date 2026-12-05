@@ -5,12 +5,22 @@ using System.Text;
 namespace PayrollApp;
 
 /// كاتب ملفات إكسيل بسيط (بدون مكتبات خارجية) يدعم RTL والدمج والتنسيقات
+public class XImg
+{
+    public int Row, Col;
+    public long ColOff, RowOff, Cx, Cy;
+    public byte[] Data = Array.Empty<byte>();
+    public string Ext = "png";
+    public string? Link;
+}
+
 public class XlsxBook
 {
-    public const int Normal = 0, Header = 1, Title = 2, Num = 3, Dur = 4, Bold = 5, Cell = 6, CellNum = 7, CellDur = 8, CellInt = 9, Total = 10, TotalNum = 11, TotalDur = 12, Sub = 13, Money = 14, TotalMoney = 15, Off = 16, Over = 17;
+    public const int Normal = 0, Header = 1, Title = 2, Num = 3, Dur = 4, Bold = 5, Cell = 6, CellNum = 7, CellDur = 8, CellInt = 9, Total = 10, TotalNum = 11, TotalDur = 12, Sub = 13, Money = 14, TotalMoney = 15, Off = 16, Over = 17, Top = 18;
 
     public class Sheet
     {
+        public List<XImg> Images = new();
         public string Name;
         public Dictionary<(int r, int c), (object v, int s)> Cells = new();
         public List<string> Merges = new();
@@ -60,9 +70,22 @@ public class XlsxBook
                 using var w = new StreamWriter(e.Open(), new UTF8Encoding(false));
                 w.Write(content);
             }
-            var ct = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
+            void PutBytes(string path, byte[] b)
+            {
+                var e = zip.CreateEntry(path);
+                using var st = e.Open();
+                st.Write(b, 0, b.Length);
+            }
+            var drawings = new List<(int sheetNo, int k)>();
+            int kk = 0;
+            for (int i = 0; i < Sheets.Count; i++)
+                if (Sheets[i].Images.Count > 0) drawings.Add((i + 1, ++kk));
+
+            var ct = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
             for (int i = 1; i <= Sheets.Count; i++)
                 ct.Append($"<Override PartName=\"/xl/worksheets/sheet{i}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
+            foreach (var d in drawings)
+                ct.Append($"<Override PartName=\"/xl/drawings/drawing{d.k}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>");
             ct.Append("</Types>");
             Put("[Content_Types].xml", ct.ToString());
             Put("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
@@ -79,9 +102,43 @@ public class XlsxBook
             Put("xl/workbook.xml", wb.ToString());
             Put("xl/_rels/workbook.xml.rels", rels.ToString());
             Put("xl/styles.xml", Styles());
-            for (int i = 0; i < Sheets.Count; i++) Put($"xl/worksheets/sheet{i + 1}.xml", SheetXml(Sheets[i]));
+
+            int mediaN = 0;
+            for (int i = 0; i < Sheets.Count; i++)
+            {
+                var dr = drawings.FirstOrDefault(d => d.sheetNo == i + 1);
+                Put($"xl/worksheets/sheet{i + 1}.xml", SheetXml(Sheets[i], dr.sheetNo != 0));
+                if (dr.sheetNo == 0) continue;
+                Put($"xl/worksheets/_rels/sheet{i + 1}.xml.rels", $"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing{dr.k}.xml\"/></Relationships>");
+                var imgs = Sheets[i].Images;
+                Put($"xl/drawings/drawing{dr.k}.xml", DrawingXml(imgs));
+                var drels = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+                for (int j = 0; j < imgs.Count; j++)
+                {
+                    mediaN++;
+                    PutBytes($"xl/media/image{mediaN}.{imgs[j].Ext}", imgs[j].Data);
+                    drels.Append($"<Relationship Id=\"rIdE{j + 1}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/image{mediaN}.{imgs[j].Ext}\"/>");
+                    if (imgs[j].Link != null)
+                        drels.Append($"<Relationship Id=\"rIdL{j + 1}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"{Esc(imgs[j].Link)}\" TargetMode=\"External\"/>");
+                }
+                drels.Append("</Relationships>");
+                Put($"xl/drawings/_rels/drawing{dr.k}.xml.rels", drels.ToString());
+            }
         }
         return ms.ToArray();
+    }
+
+    static string DrawingXml(List<XImg> imgs)
+    {
+        var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+        for (int i = 0; i < imgs.Count; i++)
+        {
+            var m = imgs[i];
+            string link = m.Link != null ? $"<a:hlinkClick r:id=\"rIdL{i + 1}\"/>" : "";
+            sb.Append($"<xdr:oneCellAnchor><xdr:from><xdr:col>{m.Col}</xdr:col><xdr:colOff>{m.ColOff}</xdr:colOff><xdr:row>{m.Row}</xdr:row><xdr:rowOff>{m.RowOff}</xdr:rowOff></xdr:from><xdr:ext cx=\"{m.Cx}\" cy=\"{m.Cy}\"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{i + 2}\" name=\"Picture {i + 1}\">{link}</xdr:cNvPr><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"rIdE{i + 1}\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{m.Cx}\" cy=\"{m.Cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>");
+        }
+        sb.Append("</xdr:wsDr>");
+        return sb.ToString();
     }
 
     static string Styles()
@@ -99,7 +156,7 @@ public class XlsxBook
         sb.Append("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
         string Xf(int num, int font, int fill, int border, string align = "center") =>
             $"<xf numFmtId=\"{num}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"{align}\" vertical=\"center\" wrapText=\"1\"/></xf>";
-        sb.Append("<cellXfs count=\"18\">");
+        sb.Append("<cellXfs count=\"19\">");
         sb.Append(Xf(0, 0, 0, 0, "general"));   // 0 Normal
         sb.Append(Xf(0, 1, 2, 1));              // 1 Header
         sb.Append(Xf(0, 3, 3, 0));              // 2 Title
@@ -118,13 +175,14 @@ public class XlsxBook
         sb.Append(Xf(165, 2, 4, 1));            // 15 TotalMoney
         sb.Append(Xf(0, 2, 6, 1));              // 16 Off (amber)
         sb.Append(Xf(0, 2, 7, 1));              // 17 Over (light teal)
+        sb.Append("<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"top\" wrapText=\"1\"/></xf>");   // 18 Top
         sb.Append("</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>");
         return sb.ToString();
     }
 
-    static string SheetXml(Sheet sh)
+    static string SheetXml(Sheet sh, bool drawing = false)
     {
-        var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+        var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
         sb.Append("<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>");
         sb.Append("<sheetViews><sheetView rightToLeft=\"1\" workbookViewId=\"0\">");
         if (sh.FreezeRow > 0) sb.Append($"<pane ySplit=\"{sh.FreezeRow}\" topLeftCell=\"A{sh.FreezeRow + 1}\" activePane=\"bottomLeft\" state=\"frozen\"/>");
@@ -170,6 +228,7 @@ public class XlsxBook
             sb.Append("</mergeCells>");
         }
         sb.Append($"<pageMargins left=\"0.3\" right=\"0.3\" top=\"0.4\" bottom=\"0.4\" header=\"0.2\" footer=\"0.2\"/><pageSetup paperSize=\"9\" orientation=\"{(sh.Landscape ? "landscape" : "portrait")}\" fitToWidth=\"1\" fitToHeight=\"0\"/>");
+        if (drawing) sb.Append("<drawing r:id=\"rId1\"/>");
         sb.Append("</worksheet>");
         return sb.ToString();
     }

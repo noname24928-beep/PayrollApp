@@ -20,6 +20,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 
 var store = new Store(dataDir);
 HolidayUpdater.Check(store);
+Exports.AttachRoot = store.AttachDir;
 var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -699,7 +700,7 @@ var MimeMap = new Dictionary<string, string>
 };
 const long MaxFileBytes = 25L * 1024 * 1024;
 
-app.MapPost("/api/attendance/{key}/files", async (string key, string name, HttpContext c) =>
+app.MapPost("/api/attendance/{key}/files", async (string key, string name, string? id, HttpContext c) =>
 {
     if (!Auth.CanU(Cur(c), "attendance.write")) return Err("ليس لديك صلاحية لهذه العملية", 403);
     var rec = store.Read(d => d.Attendance.FirstOrDefault(x => x.Key == key));
@@ -716,19 +717,35 @@ app.MapPost("/api/attendance/{key}/files", async (string key, string name, HttpC
     var ext = Path.GetExtension(safe).ToLowerInvariant();
     var f = new AttFile
     {
-        Id = Guid.NewGuid().ToString("N")[..10], Name = safe, Size = ms.Length,
+        Id = (id != null && System.Text.RegularExpressions.Regex.IsMatch(id, "^[a-z0-9]{6,24}$")) ? id : Guid.NewGuid().ToString("N")[..10], Name = safe, Size = ms.Length,
         Mime = MimeMap.TryGetValue(ext, out var mm) ? mm : "application/octet-stream",
         At = DateTime.Now.ToString("yyyy-MM-dd HH:mm")
     };
     var dir = Path.Combine(store.AttachDir, key);
     Directory.CreateDirectory(dir);
     await File.WriteAllBytesAsync(Path.Combine(dir, f.Id + ext), ms.ToArray());
-    store.Write(d => { var r = d.Attendance.FirstOrDefault(x => x.Key == key); if (r != null) r.Files.Add(f); });
+    store.Write(d => { var r = d.Attendance.FirstOrDefault(x => x.Key == key); if (r != null && !r.Files.Any(x => x.Id == f.Id)) r.Files.Add(f); });
     store.Audit(Cur(c).Username, "رفع مرفق", $"{rec.EmpName} - {rec.Date} - {safe}");
     return Results.Ok(f);
 });
 
-app.MapGet("/api/attendance/{key}/files/{fid}", (string key, string fid, HttpContext c) =>
+app.MapPost("/api/attendance/{key}/files/{fid}/thumb", async (string key, string fid, HttpContext c) =>
+{
+    if (!Auth.CanU(Cur(c), "attendance.write")) return Err("ليس لديك صلاحية لهذه العملية", 403);
+    if (!System.Text.RegularExpressions.Regex.IsMatch(fid, "^[a-z0-9]{6,24}$")) return Err("معرف غير صالح");
+    var rec = store.Read(d => d.Attendance.FirstOrDefault(x => x.Key == key));
+    if (rec == null) return Err("السجل غير موجود", 404);
+    using var ms = new MemoryStream();
+    await c.Request.Body.CopyToAsync(ms);
+    if (ms.Length == 0 || ms.Length > 2L * 1024 * 1024) return Err("الصورة المصغّرة غير صالحة");
+    var dir = Path.Combine(store.AttachDir, key);
+    Directory.CreateDirectory(dir);
+    await File.WriteAllBytesAsync(Path.Combine(dir, fid + ".thumb.jpg"), ms.ToArray());
+    store.Write(d => { var r = d.Attendance.FirstOrDefault(x => x.Key == key); var f = r?.Files.FirstOrDefault(x => x.Id == fid); if (f != null) f.HasThumb = true; });
+    return Results.Ok();
+});
+
+app.MapGet("/api/attendance/{key}/files/{fid}", (string key, string fid, string? thumb, HttpContext c) =>
 {
     var rec = store.Read(d => d.Attendance.FirstOrDefault(x => x.Key == key));
     if (rec == null) return Results.NotFound();
@@ -736,6 +753,11 @@ app.MapGet("/api/attendance/{key}/files/{fid}", (string key, string fid, HttpCon
     if (ae != null && !SeesEmp(Cur(c), ae)) return Err("هذا السجل في فرع آخر", 403);
     var f = rec.Files.FirstOrDefault(x => x.Id == fid);
     if (f == null) return Results.NotFound();
+    if ((thumb == "1" || thumb == "true") && f.HasThumb)
+    {
+        var tp = Path.Combine(store.AttachDir, key, fid + ".thumb.jpg");
+        if (File.Exists(tp)) return Results.File(tp, "image/jpeg");
+    }
     var path = Path.Combine(store.AttachDir, key, fid + Path.GetExtension(f.Name).ToLowerInvariant());
     if (!File.Exists(path)) return Results.NotFound();
     return Results.File(path, f.Mime, f.Name);
@@ -748,10 +770,138 @@ Req(app.MapDelete("/api/attendance/{key}/files/{fid}", (string key, string fid, 
     var f = r.Files.FirstOrDefault(x => x.Id == fid);
     if (f == null) return Err("الملف غير موجود", 404);
     try { var path = Path.Combine(store.AttachDir, key, fid + Path.GetExtension(f.Name).ToLowerInvariant()); if (File.Exists(path)) File.Delete(path); } catch { }
+    try { var tp = Path.Combine(store.AttachDir, key, fid + ".thumb.jpg"); if (File.Exists(tp)) File.Delete(tp); } catch { }
     r.Files.Remove(f);
     store.Audit(Cur(c).Username, "حذف مرفق", $"{r.EmpName} - {r.Date} - {f.Name}");
     return Results.Ok();
 })), "attendance.write");
+
+// ---------------------------------------------------------------- طلبات التعديل على البرنامج
+// المديرين ومدخلين البيانات يطلبوا، والمدير بس يوافق/يرفض/يعلّم إنه اتنفذ. التعديل نفسه مش بيتنفذ أوتوماتيك.
+var changeStatuses = new[] { "جديد", "قيد التنفيذ", "تم", "مرفوض" };
+Req(app.MapGet("/api/changes", (HttpContext c) => store.Read(d => d.Changes.OrderByDescending(x => x.At).ToList())), "changes.request");
+
+Req(app.MapPost("/api/changes", (ChangeIn b, HttpContext c) => store.Write(d =>
+{
+    var title = (b.Title ?? "").Trim();
+    if (title.Length < 3) return Err("اكتب عنوان واضح للطلب (3 حروف على الأقل)");
+    var r = new ChangeReq
+    {
+        Id = Guid.NewGuid().ToString("N")[..8], Title = title.Length > 150 ? title[..150] : title,
+        Details = (b.Details ?? "").Trim(), By = Cur(c).Username, At = DateTime.Now.ToString("yyyy-MM-dd HH:mm")
+    };
+    d.Changes.Add(r);
+    store.Audit(Cur(c).Username, "طلب تعديل جديد", r.Title);
+    return Results.Ok(r);
+})), "changes.request");
+
+Req(app.MapPut("/api/changes/{id}", (string id, ChangeIn b, HttpContext c) => store.Write(d =>
+{
+    var r = d.Changes.FirstOrDefault(x => x.Id == id);
+    if (r == null) return Err("الطلب غير موجود", 404);
+    if (!changeStatuses.Contains(b.Status)) return Err("الحالة غير صحيحة");
+    if (b.Status == "مرفوض" && string.IsNullOrWhiteSpace(b.Note)) return Err("اكتب سبب الرفض");
+    r.Status = b.Status; r.Note = (b.Note ?? "").Trim();
+    r.HandledBy = Cur(c).Username; r.HandledAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+    store.Audit(Cur(c).Username, "تغيير حالة طلب التعديل", $"{r.Title} → {r.Status}");
+    return Results.Ok(r);
+})), "*");
+
+// ---------------------------------------------------------------- تركيب التحديثات من داخل البرنامج (ويندوز)
+var appDir = AppContext.BaseDirectory.TrimEnd('\\');
+var updDir = Path.Combine(appDir, "update");
+string CurVersion() { var vf = Path.Combine(updDir, "version.txt"); return File.Exists(vf) ? File.ReadAllText(vf).Trim() : "1.0"; }
+
+app.MapGet("/api/update/info", (HttpContext c) =>
+{
+    if (Cur(c).Role != "admin") return Err("للمدير فقط", 403);
+    var rf = Path.Combine(updDir, "result.txt");
+    return Results.Ok(new { version = CurVersion(), lastResult = File.Exists(rf) ? File.ReadAllText(rf).Trim() : "" });
+});
+
+app.MapPost("/api/update/install", async (string name, HttpContext c) =>
+{
+    if (Cur(c).Role != "admin") return Err("التحديثات للمدير بس", 403);
+    if (c.Request.ContentLength is long cl && cl > 200L * 1024 * 1024) return Err("ملف التحديث كبير جداً", 413);
+    Directory.CreateDirectory(updDir);
+    var incoming = Path.Combine(updDir, "incoming.zip");
+    await using (var fs = File.Create(incoming)) await c.Request.Body.CopyToAsync(fs);
+    var staging = Path.Combine(updDir, "staging");
+    try
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(incoming);
+        var me = zip.GetEntry("update.json") ?? throw new Exception("الملف مش فيه update.json");
+        UpdateManifest man;
+        using (var mr = new StreamReader(me.Open())) man = JsonSerializer.Deserialize<UpdateManifest>(mr.ReadToEnd(), Store.Json) ?? new UpdateManifest();
+        if (string.IsNullOrWhiteSpace(man.Version) || man.Files.Count == 0) throw new Exception("ملف التحديث فاضي أو ناقص البيانات");
+        foreach (var f in man.Files)
+        {
+            var p = (f.Path ?? "").Replace('/', '\\').TrimStart('\\');
+            if (p.Length == 0 || p.Contains("..") || Path.IsPathRooted(p) || p.StartsWith("data\\", StringComparison.OrdinalIgnoreCase) || p.StartsWith("update\\", StringComparison.OrdinalIgnoreCase))
+                throw new Exception($"مسار غير مسموح: {f.Path}");
+        }
+
+        if (Directory.Exists(staging)) Directory.Delete(staging, true);
+        Directory.CreateDirectory(staging);
+        foreach (var f in man.Files)
+        {
+            var p = f.Path.Replace('/', '\\').TrimStart('\\');
+            var entry = zip.GetEntry(f.Path.Replace('\\', '/')) ?? throw new Exception($"الملف {f.Path} مش موجود في التحديث");
+            var target = Path.Combine(staging, p);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            using (var es = entry.Open()) using (var ts = File.Create(target)) await es.CopyToAsync(ts);
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(target)));
+            if (!string.Equals(hash, f.Sha256?.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new Exception($"بصمة الملف {f.Path} مش مطابقة، الملف اتعدّل أو اتنقل غلط");
+        }
+
+        store.Backup("before-update");
+        var bak = Path.Combine(updDir, "backup");
+        if (Directory.Exists(bak)) Directory.Delete(bak, true);
+        Directory.CreateDirectory(bak);
+        foreach (var f in man.Files)
+        {
+            var p = f.Path.Replace('/', '\\').TrimStart('\\');
+            var src = Path.Combine(appDir, p);
+            if (File.Exists(src)) { var dst = Path.Combine(bak, p); Directory.CreateDirectory(Path.GetDirectoryName(dst)!); File.Copy(src, dst, true); }
+        }
+        File.WriteAllText(Path.Combine(updDir, "pending.txt"), man.Version);
+        store.Audit(Cur(c).Username, "تحديث البرنامج", $"الإصدار {man.Version} - {man.Files.Count} ملف");
+    }
+    catch (Exception e)
+    {
+        try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch { }
+        return Err("التحديث اترفض: " + e.Message);
+    }
+
+    if (!OperatingSystem.IsWindows())
+        return Results.Ok(new { staged = true, note = "اتجهز التحديث، والتركيب الفعلي بيتم على ويندوز" });
+
+    var bat = Path.Combine(updDir, "apply.bat");
+    var pid = Environment.ProcessId;
+    File.WriteAllText(bat, "@echo off\r\n" +
+        "chcp 65001 >nul\r\n" +
+        $"set \"APP={appDir}\"\r\n" +
+        $"set \"UPD={updDir}\"\r\n" +
+        "echo %DATE% %TIME% start > \"%UPD%\\apply.log\"\r\n" +
+        ":wait\r\n" +
+        $"tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul\r\n" +
+        "if not errorlevel 1 (timeout /t 1 /nobreak >nul & goto wait)\r\n" +
+        "xcopy \"%UPD%\\staging\\*\" \"%APP%\\\" /E /Y /I /Q >> \"%UPD%\\apply.log\" 2>&1\r\n" +
+        "if errorlevel 1 goto rollback\r\n" +
+        "move /Y \"%UPD%\\pending.txt\" \"%UPD%\\version.txt\" >nul\r\n" +
+        "echo ok> \"%UPD%\\result.txt\"\r\n" +
+        "start \"\" \"%APP%\\PayrollServer.exe\"\r\n" +
+        "exit /b 0\r\n" +
+        ":rollback\r\n" +
+        "xcopy \"%UPD%\\backup\\*\" \"%APP%\\\" /E /Y /I /Q >> \"%UPD%\\apply.log\" 2>&1\r\n" +
+        "echo rollback> \"%UPD%\\result.txt\"\r\n" +
+        "start \"\" \"%APP%\\PayrollServer.exe\"\r\n" +
+        "exit /b 1\r\n");
+    Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"\"{bat}\"\"") { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden });
+    _ = Task.Run(async () => { await Task.Delay(1500); Environment.Exit(0); });
+    return Results.Ok(new { restarting = true });
+});
 
 // ---------------------------------------------------------------- تحديث العطلات تلقائياً
 var holTimer = new Timer(_ => { try { HolidayUpdater.Check(store); } catch { } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(1));
@@ -801,5 +951,6 @@ public class TipsRecIn { public List<TipRow> Rows { get; set; } = new(); public 
 public class PaidIn { public string EmpId { get; set; } public bool Paid { get; set; } }
 public class SchedRow { public string EmpId { get; set; } public string OffDay { get; set; } public string In { get; set; } public string Out { get; set; } }
 public class SchedIn { public string WeekStart { get; set; } public List<SchedRow> Rows { get; set; } = new(); }
+public class ChangeIn { public string Title { get; set; } = ""; public string Details { get; set; } = ""; public string Status { get; set; } = ""; public string Note { get; set; } = ""; }
 public class VisIn { public string EmpId { get; set; } = ""; public bool Show { get; set; } = true; }
 public class ShiftCellIn { public string Date { get; set; } = ""; public string EmpId { get; set; } = ""; public string In { get; set; } = ""; public string Out { get; set; } = ""; public bool Off { get; set; } public bool Reset { get; set; } }

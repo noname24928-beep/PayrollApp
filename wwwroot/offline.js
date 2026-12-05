@@ -2,7 +2,7 @@
 const Off = (() => {
   const EN = (typeof PayEngine !== 'undefined') ? PayEngine : require('./engine.js');
   const KIND = EN.KIND, LT = EN.LT;
-  const SERVER_ONLY = [/^\/api\/users/, /^\/api\/audit/, /^\/api\/backup/, /^\/api\/import/, /^\/api\/password/, /^\/api\/export\//, /^\/api\/holidays\/update/, /^\/api\/attendance\/[^\/]+\/files/];
+  const SERVER_ONLY = [/^\/api\/users/, /^\/api\/audit/, /^\/api\/backup/, /^\/api\/import/, /^\/api\/password/, /^\/api\/export\//, /^\/api\/holidays\/update/, /^\/api\/attendance\/[^\/]+\/files/, /^\/api\/changes/, /^\/api\/update/];
 
   // ---------------------------------------------------------------- تخزين
   const KV = (() => {
@@ -398,9 +398,10 @@ const Off = (() => {
   async function pushOutbox() {
     while (S.outbox.length) {
       const op = S.outbox[0];
-      if (op.method === 'UPLOAD') {
+      if (op.method === 'UPLOAD' || op.method === 'UPLOAD_THUMB') {
+        const isThumb = op.method === 'UPLOAD_THUMB', kvKey = (isThumb ? 'thumb:' : 'file:') + op.fileId;
         const url = remap(op.url);
-        const bytes = await KV.get('file:' + op.fileId);
+        const bytes = await KV.get(kvKey);
         if (!bytes) { S.outbox.shift(); continue; }
         try {
           const init = { method: 'POST', body: new Blob([bytes], { type: op.mime }), credentials: 'same-origin', headers: { 'Content-Type': op.mime } };
@@ -410,7 +411,7 @@ const Off = (() => {
           if (r.status >= 500) return false;
           if (!r.ok) { const j = await r.json().catch(() => ({})); S.conflicts.push({ at: new Date().toISOString(), op: { method: 'UPLOAD', url, body: null }, message: j.error || 'تعذر رفع المرفق' }); }
         } catch (e) { setOnline(false); return false; }
-        await KV.set('file:' + op.fileId, undefined);
+        await KV.set(kvKey, undefined);
         S.outbox.shift();
         continue;
       }
@@ -523,13 +524,32 @@ const Off = (() => {
   }
 
   // مرفق من الموبايل: بيتحفظ جوه الموبايل ويترفع أول ما يتصل
+  // صورة مصغّرة للصور (بتتعمل في المتصفح وبتتبعت مع الملف)
+  async function makeThumb(file) {
+    if (!file || !/^image\//.test(file.type || '')) return null;
+    try {
+      const img = await createImageBitmap(file);
+      const k = Math.min(1, 320 / Math.max(img.width, img.height));
+      const c = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(Math.max(1, Math.round(img.width * k)), Math.max(1, Math.round(img.height * k)))
+        : Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(img.width * k)), height: Math.max(1, Math.round(img.height * k)) });
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      if (c.convertToBlob) return await c.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+      return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.8));
+    } catch (e) { return null; }
+  }
   async function queueUpload(key, file) {
-    const id = 'up-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     const bytes = await file.arrayBuffer();
     await KV.set('file:' + id, bytes);
     const mime = file.type || 'application/octet-stream';
     S.outbox.push({ id: uid(), at: new Date().toISOString(), method: 'UPLOAD',
-      url: `/api/attendance/${encodeURIComponent(key)}/files?name=${encodeURIComponent(file.name)}`, fileId: id, mime });
+      url: `/api/attendance/${encodeURIComponent(key)}/files?name=${encodeURIComponent(file.name)}&id=${id}`, fileId: id, mime });
+    const th = await makeThumb(file);
+    if (th) {
+      await KV.set('thumb:' + id, await th.arrayBuffer());
+      S.outbox.push({ id: uid(), at: new Date().toISOString(), method: 'UPLOAD_THUMB',
+        url: `/api/attendance/${encodeURIComponent(key)}/files/${id}/thumb`, fileId: id, mime: 'image/jpeg' });
+    }
     const rec = (S.snap && S.snap.attendance || []).find(a => a.key === key);
     if (rec) { rec.files = rec.files || []; rec.files.push({ id: 'pend-' + id, name: file.name, size: file.size, mime, pending: true, fileId: id }); }
     await persist();
@@ -543,6 +563,7 @@ const Off = (() => {
       rec.files = rec.files.filter(x => x !== f);
       S.outbox = S.outbox.filter(o => o.fileId !== f.fileId);
       await KV.set('file:' + f.fileId, undefined);
+      await KV.set('thumb:' + f.fileId, undefined);
     }
     await persist();
     return {};
@@ -558,7 +579,7 @@ const Off = (() => {
     const keep = [];
     for (const c of S.conflicts) {
       const u = c.op.url || '';
-      if (c.op.method !== 'UPLOAD' && /^\/api\/attendance/.test(u)) {
+      if (!String(c.op.method).startsWith('UPLOAD') && /^\/api\/attendance/.test(u)) {
         const url = u.includes('sync=') ? u : u + (u.includes('?') ? '&' : '?') + 'sync=true';
         S.outbox.push({ id: uid(), at: new Date().toISOString(), method: c.op.method, url, body: c.op.body });
       } else keep.push(c);
@@ -572,7 +593,7 @@ const Off = (() => {
     window.addEventListener('online', () => syncNow());
     syncNow();
   }
-  return { api, load, start, syncNow, retryConflicts, getConflicts, discardConflict, discardAllConflicts, queueUpload, onStatus: f => { listeners.push(f); f(status()); }, status, cookie: null, _S: () => S, _setS: x => { S = x; } };
+  return { api, load, start, syncNow, retryConflicts, getConflicts, discardConflict, discardAllConflicts, queueUpload, makeThumb, onStatus: f => { listeners.push(f); f(status()); }, status, cookie: null, _S: () => S, _setS: x => { S = x; } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Off;
 else window.Off = Off;

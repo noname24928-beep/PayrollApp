@@ -11,4 +11,7 @@
   <ItemGroup>
     <None Include="seed.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="icons\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

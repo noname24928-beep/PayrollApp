@@ -4,6 +4,60 @@ public static class Exports
 {
     static double Dur(int min) => min / 1440.0;
 
+    public static string AttachRoot = "";
+    const int EMU = 9525;
+
+    static string AttText(DayRow x) => x.Files.Count == 0 ? "" : $"📎 {x.Files.Count} مرفق\n" + string.Join("، ", x.FileNames);
+
+    static string FileLink(string key, AttFile f)
+    {
+        var p = Path.Combine(AttachRoot, key, f.Id + Path.GetExtension(f.Name).ToLowerInvariant());
+        return new Uri(p).AbsoluteUri;
+    }
+
+    /// صورة مصغّرة للصور، وأيقونة البرنامج للملفات التانية (ورد، إكسيل، PDF، ...)
+    static (byte[]? data, string ext, bool icon) Thumb(string key, AttFile f)
+    {
+        var e0 = Path.GetExtension(f.Name).ToLowerInvariant();
+        try
+        {
+            var tp = Path.Combine(AttachRoot, key, f.Id + ".thumb.jpg");
+            if (f.HasThumb && File.Exists(tp)) return (File.ReadAllBytes(tp), "jpeg", false);
+            if (e0 is ".png" or ".gif" or ".jpg" or ".jpeg")
+            {
+                var op = Path.Combine(AttachRoot, key, f.Id + e0);
+                if (File.Exists(op) && new FileInfo(op).Length < 3L * 1024 * 1024)
+                    return (File.ReadAllBytes(op), e0 == ".png" ? "png" : e0 == ".gif" ? "gif" : "jpeg", false);
+            }
+        }
+        catch { }
+        var icon = e0 switch { ".doc" or ".docx" => "word", ".xls" or ".xlsx" => "excel", ".pdf" => "pdf", _ => "file" };
+        var ip = Path.Combine(AppContext.BaseDirectory, "icons", icon + ".png");
+        return File.Exists(ip) ? (File.ReadAllBytes(ip), "png", true) : (null, "png", true);
+    }
+
+    static void AddFileImages(XlsxBook.Sheet sh, int r, int col, string key, List<AttFile> files)
+    {
+        if (files == null || files.Count == 0) return;
+        sh.Heights[r] = Math.Max(sh.Heights.TryGetValue(r, out var h0) ? h0 : 18, 66);
+        int slot = 0;
+        foreach (var f in files)
+        {
+            if (slot >= 3) break;
+            var (data, ext, icon) = Thumb(key, f);
+            if (data != null)
+            {
+                int w = icon ? 30 : 72, hh = icon ? 30 : 54;
+                sh.Images.Add(new XImg
+                {
+                    Row = r - 1, Col = col - 1, ColOff = (long)(slot * 84 + 8) * EMU, RowOff = 8L * EMU,
+                    Cx = (long)w * EMU, Cy = (long)hh * EMU, Data = data, Ext = ext, Link = FileLink(key, f)
+                });
+            }
+            slot++;
+        }
+    }
+
     static XlsxBook.Sheet TitleBlock(XlsxBook b, string sheetName, AppData d, string title, string sub, int cols)
     {
         var sh = b.Add(sheetName);
@@ -49,7 +103,7 @@ public static class Exports
         string[] h = money
             ? new[] { "التاريخ", "اليوم", "الحالة", "عطلة", "حضور", "انصراف", "ساعات فعلية", "إضافي", "تأخير", "قيمة الإضافي", "خصم التأخير", "خصم الغياب", "ملاحظات", "المرفقات" }
             : new[] { "التاريخ", "اليوم", "الحالة", "عطلة", "حضور", "انصراف", "ساعات رسمية", "ساعات فعلية", "إضافي", "تأخير", "ملاحظات", "المرفقات" };
-        for (int i = 0; i < h.Length; i++) { sh.Set(r, i + 1, h[i], XlsxBook.Header); sh.Widths[i + 1] = i == h.Length - 1 ? 30 : 13; }
+        for (int i = 0; i < h.Length; i++) { sh.Set(r, i + 1, h[i], XlsxBook.Header); sh.Widths[i + 1] = i == h.Length - 1 ? 42 : 13; }
         r++;
         foreach (var x in p.Rows)
         {
@@ -57,12 +111,12 @@ public static class Exports
             if (money)
             {
                 sh.Set(r, 7, Dur(x.ActualMin), XlsxBook.CellDur); sh.Set(r, 8, Dur(x.Ot), XlsxBook.CellDur); sh.Set(r, 9, Dur(x.Delay), XlsxBook.CellDur);
-                sh.Set(r, 10, x.OtPay, XlsxBook.Money); sh.Set(r, 11, x.DelayDed, XlsxBook.Money); sh.Set(r, 12, x.AbsDed, XlsxBook.Money); sh.Set(r, 13, x.Notes); sh.Set(r, 14, string.Join("، ", x.FileNames));
+                sh.Set(r, 10, x.OtPay, XlsxBook.Money); sh.Set(r, 11, x.DelayDed, XlsxBook.Money); sh.Set(r, 12, x.AbsDed, XlsxBook.Money); sh.Set(r, 13, x.Notes); sh.Set(r, 14, AttText(x), XlsxBook.Top); AddFileImages(sh, r, 14, x.AttKey, x.Files);
             }
             else
             {
                 sh.Set(r, 7, Dur(x.BaseMin), XlsxBook.CellDur); sh.Set(r, 8, Dur(x.ActualMin), XlsxBook.CellDur);
-                sh.Set(r, 9, Dur(x.Ot), XlsxBook.CellDur); sh.Set(r, 10, Dur(x.Delay), XlsxBook.CellDur); sh.Set(r, 11, x.Notes); sh.Set(r, 12, string.Join("، ", x.FileNames));
+                sh.Set(r, 9, Dur(x.Ot), XlsxBook.CellDur); sh.Set(r, 10, Dur(x.Delay), XlsxBook.CellDur); sh.Set(r, 11, x.Notes); sh.Set(r, 12, AttText(x), XlsxBook.Top); AddFileImages(sh, r, 12, x.AttKey, x.Files);
             }
             r++;
         }
